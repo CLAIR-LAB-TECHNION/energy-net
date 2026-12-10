@@ -1,0 +1,65 @@
+# Research experiments (branch `research/iso-differentiated-pricing`)
+
+Each folder is one direction or experiment. It can be deleted without touching the others; the reusable substrate lives in `energy_net/market/`. The plan is in `../../research_plan_iso_pricing_and_reliability.md`, and the proposal draft is `../../research_proposal_personal_reference_tariffs.md`.
+
+| Folder | Direction | Status | Key result |
+|---|---|---|---|
+| `energy_net/market/` | **D1** substrate: N heterogeneous prosumers, merit-order fleet with forced outages, load shedding, stochastic (CVaR) planner, exact best responses (LP for linear tariffs, QP for quadratic), tariff designs, metrics | done, tested (`tests/unittests/test_market_substrate.py`) | Passive LOLE ≈ 0.3 h/day; the planner reaches EUE 0 |
+| `d2_price_of_uniformity/` | **D2** uniform vs. differentiated posted tariffs | **promising** | Uniform equilibrium price: value capture 0.79 → −0.61 as adoption 5% → 30%; with 0.02 price noise, −12.5. Personal reference: 0.997–0.999 with EUE 0. Group references: 0.94 ($K=1$) → 0.99 ($K=16$). Theory P1–P5 match the stylized simulation exactly |
+| `d3_prosumer_models/` | **D3** ISO learns prosumer models from usage vectors | **promising** | Batteries identified from usage vectors (catalog exact; off-catalog size MAE 0.08–0.12 kWh). Learned personal references reach 0.98–0.99 vs. 0.92–0.96 for the best aggregate-information design, across 5 misspecified variants × 3 adoption shares. The robustness bound (D3.3) holds for 100% of battery owners in every cell with injected errors (exact QP solver). The optimal curvature moves as the theory predicts. Aggregate error from reference errors falls roughly like $1/\sqrt{N}$ |
+| `e1_certified_bound/` | **C1** certified upper bound for evaluating constrained controllers (Lagrangian + information relaxation) | done, tested | Storage model: the bound holds for all 13 policies (path-wise). A Lagrangian DP policy is certified within 0.04/day of the best achievable at its own EUE. MPC is pinned to 1.0–1.9 from optimal, reserve rules to 3.4–6.6. Paired gaps have s.e. 0.005–0.26 vs 1.6 for rewards. Fitted linear information penalties do not tighten the bound out of sample (the oracle is already within 0.1 near the best multiplier) |
+| `e2_pareto_tariffs/` | **C2** Pareto-improving personal-reference rounds; **#9** learned curvature | done, tested | Theorem C2.1 holds to solver precision (no prosumer worse off, ISO profit non-decreasing, rounds = proximal steps). From TOU herding (gap 1310) 99% of the gain in 1–6 rounds; exact optimum in 2 rounds at $c = 0.03$. Small $c$ amplifies price errors; a clipped adaptive $c$ is near the best fixed $c$ |
+| `e3_rp_certificate/` | **C3** revealed-preference identified sets; **#4** safe deployment | done, tested | Sets always contain the truth (exact net loads) but are loose for large tariff changes and tight for local ones (width grows linearly with the step, Prop. C3.3). The lowest-bound deployment rule never moves (pessimism trap); the largest certified step lowers cost on 4 of 5 days |
+| `rl_prosumers/` | E-RL1: herding with *learned* prosumers (shared PPO) | SLURM-ready, not run | `sbatch research/rl_prosumers/slurm/train.sbatch` |
+| `rl_iso/` | E-RL2: learning ISO choosing curvature under vector constraints (MPAC-ready RM-CMDP) | SLURM-ready, not run | `sbatch research/rl_iso/slurm/train.sbatch` |
+
+D4 (incentive-compatible menus) was dropped as not ambitious enough.
+
+## Reproduce (local, CPU)
+
+```bash
+python -m pytest tests/unittests/test_market_substrate.py tests/unittests/test_market_gym.py research -q
+python -m research.d2_price_of_uniformity.stylized            # P2-P5 on the stylized instance (~1 min)
+python -m research.d2_price_of_uniformity.compare_designs     # E2 full grid (~1.5 h; --quick ~3 min)
+python -m research.d3_prosumer_models.run_learning --variant all   # D3-E1, 5 variants (~1.5 h each; --quick)
+python -m research.d3_prosumer_models.tradeoff                # D3-E2 curvature trade-off (~1 min)
+python -m research.d3_prosumer_models.tradeoff --scaling      # D3-E2b fleet-size sweep (~1 min)
+python -m research.e1_certified_bound.bound                   # C1 certified bound (~3 min)
+python -m research.e2_pareto_tariffs.rounds                   # C2 / #9 Pareto rounds (~4 min)
+python -m research.e3_rp_certificate.certificate              # C3 / #4 certificates (~13 min)
+```
+
+Results are written to `<folder>/results/*.md|json`.
+
+**Solver.** `LPBestResponse` solves quadratic tariffs exactly by default (a QP, with the `clarabel` package; `pip install clarabel`). `compare_designs.py`, `stylized.py` and `run_learning.py` pin `quadratic="pwl"`, the earlier 16-segment linear approximation, so they reproduce the reported tables. `tradeoff.py` uses the exact solver; its earlier approximate results are kept as `tradeoff_*_pwl.*`.
+
+## Value capture
+
+Every design is scored by its system cost (bills are transfers):
+
+$$\text{cost} = \text{generation cost} + \text{VoLL} \cdot \text{unserved energy} + \text{battery wear},$$
+
+$$\text{value capture} = \frac{\text{cost}_{\text{passive}} - \text{cost}}{\text{cost}_{\text{passive}} - \text{cost}_{\text{optimal}}}.$$
+
+- 1 = the planner's first-best;
+- 0 = batteries unused;
+- < 0 = the batteries made the system *worse* than no batteries (herding into blackouts).
+
+## Theory
+
+- `d2_price_of_uniformity/THEORY.md`:
+  - P1 support;
+  - P2 herding / knife-edge;
+  - P3 price of uniformity $\propto N^2/K$;
+  - P4 reliability;
+  - P5 personal reference;
+  - positioning against Hirth (endogenous prices) and Ma–Callaway–Hiskens (tracking penalties).
+- `d3_prosumer_models/THEORY.md`:
+  - D3.1–D3.2 identification from usage vectors;
+  - D3.3 robustness bound and D3.4 its numerical check;
+  - D3.5 normal-cone filtering (why the best curvature $c$ is interior);
+  - D3.6 common-mode vs. idiosyncratic errors;
+  - open problems.
+- `e1_certified_bound/THEORY.md`: C1.1 weak duality for constrained MDPs; C1.2 strong duality; C1.3 certified frontier; C1.4 path-wise certified gap; C1.5–C1.6 linear penalties and their one-LP fit; CVaR and chance constraints.
+- `e2_pareto_tariffs/THEORY.md`: C2.1 (a) individual rationality, (b) ISO profit, (c) proximal steps with Güler's rate; welfare split; extensions (price errors, hard reliability, rebates, previous-aggregate prices, real days); #9.1 safeguarded learned curvature.
+- `e3_rp_certificate/THEORY.md`: C3.1 identified sets (convex, sharp, aggregable, one second-order cone program); C3.2 monotonicity balls; C3.3 local width; C3.4 certificates; C3.5 bounded measurement errors; #4.1 safe deployment.
