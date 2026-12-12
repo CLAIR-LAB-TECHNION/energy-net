@@ -1,0 +1,29 @@
+# Conda environment for energy-net, including the research experiments and RL training.
+#
+#   conda env create -f environment.yml      # run from the energy-net repo root
+#   conda activate energy-net
+#
+# Update after dependency changes:  conda env update -f environment.yml --prune
+# The SLURM scripts in research/*/slurm activate this environment by name (override with CONDA_ENV).
+name: energy-net
+channels:
+  - conda-forge
+dependencies:
+  - python=3.15           
+  - pip
+  # Core (setup.cfg install_requires), from conda-forge for prebuilt binaries
+  - numpy>=2
+  - scipy>=1.14            # linprog with HiGHS
+  - pandas>=3
+  - gymnasium>=1.0
+  - pyyaml
+  - scikit-learn
+  - matplotlib
+  - pytest
+  - pip:
+      # Exact QP solver for quadratic tariffs (energy_net/market/response.py, E2-E4)
+      - clarabel>=0.11
+      # The package itself, editable, with the RL and test extras:
+      # stable-baselines3, sb3_contrib, torch, tensorboard, matplotlib, pytest.
+      # On a CUDA machine pip installs the default (GPU) torch wheel for Linux.
+      - -e .[test]
