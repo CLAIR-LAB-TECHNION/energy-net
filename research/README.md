@@ -7,9 +7,10 @@ Each folder is one direction or experiment. It can be deleted without touching t
 | `energy_net/market/` | **D1** substrate: N heterogeneous prosumers, merit-order fleet with forced outages, load shedding, stochastic (CVaR) planner, exact best responses (LP for linear tariffs, QP for quadratic), tariff designs, metrics | done, tested (`tests/unittests/test_market_substrate.py`) | Passive LOLE ≈ 0.3 h/day; the planner reaches EUE 0 |
 | `d2_price_of_uniformity/` | **D2** uniform vs. differentiated posted tariffs | **promising** | Uniform equilibrium price: value capture 0.79 → −0.61 as adoption 5% → 30%; with 0.02 price noise, −12.5. Personal reference: 0.997–0.999 with EUE 0. Group references: 0.94 ($K=1$) → 0.99 ($K=16$). Theory P1–P5 match the stylized simulation exactly |
 | `d3_prosumer_models/` | **D3** ISO learns prosumer models from usage vectors | **promising** | Batteries identified from usage vectors (catalog exact; off-catalog size MAE 0.08–0.12 kWh). Learned personal references reach 0.98–0.99 vs. 0.92–0.96 for the best aggregate-information design, across 5 misspecified variants × 3 adoption shares. The robustness bound (D3.3) holds for 100% of battery owners in every cell with injected errors (exact QP solver). The optimal curvature moves as the theory predicts. Aggregate error from reference errors falls roughly like $1/\sqrt{N}$ |
-| `e1_certified_bound/` | **C1** certified upper bound for evaluating constrained controllers (Lagrangian + information relaxation) | done, tested | Storage model: the bound holds for all 13 policies (path-wise). A Lagrangian DP policy is certified within 0.04/day of the best achievable at its own EUE. MPC is pinned to 1.0–1.9 from optimal, reserve rules to 3.4–6.6. Paired gaps have s.e. 0.005–0.26 vs 1.6 for rewards. Fitted linear information penalties do not tighten the bound out of sample (the oracle is already within 0.1 near the best multiplier) |
-| `e2_pareto_tariffs/` | **C2** Pareto-improving personal-reference rounds; **#9** learned curvature | done, tested | Theorem C2.1 holds to solver precision (no prosumer worse off, ISO profit non-decreasing, rounds = proximal steps). From TOU herding (gap 1310) 99% of the gain in 1–6 rounds; exact optimum in 2 rounds at $c = 0.03$. Small $c$ amplifies price errors; a clipped adaptive $c$ is near the best fixed $c$ |
-| `e3_rp_certificate/` | **C3** revealed-preference identified sets; **#4** safe deployment | done, tested | Sets always contain the truth (exact net loads) but are loose for large tariff changes and tight for local ones (width grows linearly with the step, Prop. C3.3). The lowest-bound deployment rule never moves (pessimism trap); the largest certified step lowers cost on 4 of 5 days |
+| `e1_certified_bound/` | **C1** certified upper bound for evaluating constrained controllers (Lagrangian + information relaxation) | done, tested; SLURM for 5 seeds × 5 model variants | Storage model: the bound holds for all 13 policies (path-wise). A Lagrangian DP policy is certified within 0.04/day of the best achievable at its own EUE. MPC is pinned to 1.0–1.9 from optimal, reserve rules to 3.4–6.6. Paired gaps have s.e. 0.005–0.26 vs 1.6 for rewards. Fitted linear information penalties do not tighten the bound out of sample (the oracle is already within 0.1 near the best multiplier) |
+| `e2_pareto_tariffs/` | **C2** Pareto-improving personal-reference rounds; **#9** learned curvature | done, tested; SLURM for bids on 5 seeds | Theorem C2.1 holds to solver precision (no prosumer worse off, ISO profit non-decreasing, rounds = proximal steps). From TOU herding (gap 1310) 99% of the gain in 1–6 rounds; exact optimum in 2 rounds at $c = 0.03$. Black-box prices from bids (FISTA on the dual, stopped on the Fenchel–Young gap, Prop. C2.4) give the same outcomes as the model's equilibrium prices, with 222–317 bid queries per 25 rounds. Small $c$ amplifies price errors; a clipped adaptive $c$ is near the best fixed $c$ |
+| `e3_rp_certificate/` | **C3** revealed-preference identified sets; **#4** safe deployment | done, tested; SLURM for 5 seeds | Sets always contain the truth but are loose for large tariff changes and tight for local ones (width grows linearly with the step, Prop. C3.3). Sound sets under bounded net-load errors (Prop. C3.5) keep 100% containment, at a large price (EUE bound ×6.7 at 0.02 kWh error). The lowest-bound deployment rule never moves (pessimism trap); the largest certified step lowers cost on 4 of 5 days |
+| `e4_certified_rounds/` | **CPR**: E2 rounds on billed days with lagged prices, each round certified by E3's sets before posting | done, tested; SLURM for 5 seeds × 2 status quos × 3 margins | Theorem CPR.1: no prosumer worse off, exact ISO-profit identity, EUE never above the limit, a convergence bound coupling welfare and ISO profit. On 3 markets CPR never exceeded its limit and closed 97–99.8% of the gap (99% in 11–13 rounds in 5 of 6 runs); uncertified $c = 0.1$ exceeded the limit in 29–30 of 30 rounds and cost the ISO $1.3$–$2.0\times10^5$. A single log certifies no improvement (Prop. CPR.4) |
 | `rl_prosumers/` | E-RL1: herding with *learned* prosumers (shared PPO) | SLURM-ready, not run | `sbatch research/rl_prosumers/slurm/train.sbatch` |
 | `rl_iso/` | E-RL2: learning ISO choosing curvature under vector constraints (MPAC-ready RM-CMDP) | SLURM-ready, not run | `sbatch research/rl_iso/slurm/train.sbatch` |
 
@@ -25,11 +26,23 @@ python -m research.d3_prosumer_models.run_learning --variant all   # D3-E1, 5 va
 python -m research.d3_prosumer_models.tradeoff                # D3-E2 curvature trade-off (~1 min)
 python -m research.d3_prosumer_models.tradeoff --scaling      # D3-E2b fleet-size sweep (~1 min)
 python -m research.e1_certified_bound.bound                   # C1 certified bound (~3 min)
-python -m research.e2_pareto_tariffs.rounds                   # C2 / #9 Pareto rounds (~4 min)
-python -m research.e3_rp_certificate.certificate              # C3 / #4 certificates (~13 min)
+python -m research.e2_pareto_tariffs.rounds                   # C2 / #9 Pareto rounds (~5 min)
+python -m research.e2_pareto_tariffs.rounds --price bids      # C2 with black-box prices from bids (~5 min)
+python -m research.e3_rp_certificate.certificate              # C3 / #4 certificates (~11 min)
+python -m research.e4_certified_rounds.cpr --workers 4        # CPR, seed 0, all rules (~7 min; --quick ~1.5 min)
 ```
 
 Results are written to `<folder>/results/*.md|json`.
+
+**Deeper validation on SLURM** (submit from the repo root after `mkdir -p logs`):
+
+```bash
+sbatch research/e1_certified_bound/slurm/bound.sbatch          # 5 seeds x 5 storage-model variants
+sbatch research/e2_pareto_tariffs/slurm/bids.sbatch            # 5 markets x 2 status quos, prices from bids
+sbatch research/e3_rp_certificate/slurm/certificate.sbatch     # 5 markets, net-load errors up to 0.1 kWh
+sbatch research/e4_certified_rounds/slurm/cpr.sbatch           # 5 markets x 2 status quos x 3 margins
+python -m research.e4_certified_rounds.summarize_slurm         # one table + any failed check
+```
 
 **Solver.** `LPBestResponse` solves quadratic tariffs exactly by default (a QP, with the `clarabel` package; `pip install clarabel`). `compare_designs.py`, `stylized.py` and `run_learning.py` pin `quadratic="pwl"`, the earlier 16-segment linear approximation, so they reproduce the reported tables. `tradeoff.py` uses the exact solver; its earlier approximate results are kept as `tradeoff_*_pwl.*`.
 
@@ -60,6 +73,7 @@ $$\text{value capture} = \frac{\text{cost}_{\text{passive}} - \text{cost}}{\text
   - D3.5 normal-cone filtering (why the best curvature $c$ is interior);
   - D3.6 common-mode vs. idiosyncratic errors;
   - open problems.
-- `e1_certified_bound/THEORY.md`: C1.1 weak duality for constrained MDPs; C1.2 strong duality; C1.3 certified frontier; C1.4 path-wise certified gap; C1.5–C1.6 linear penalties and their one-LP fit; CVaR and chance constraints.
-- `e2_pareto_tariffs/THEORY.md`: C2.1 (a) individual rationality, (b) ISO profit, (c) proximal steps with Güler's rate; welfare split; extensions (price errors, hard reliability, rebates, previous-aggregate prices, real days); #9.1 safeguarded learned curvature.
-- `e3_rp_certificate/THEORY.md`: C3.1 identified sets (convex, sharp, aggregable, one second-order cone program); C3.2 monotonicity balls; C3.3 local width; C3.4 certificates; C3.5 bounded measurement errors; #4.1 safe deployment.
+- `e1_certified_bound/THEORY.md`: C1.1 weak duality for constrained MDPs; C1.2 strong duality (LP duality, no Slater condition needed); C1.3 certified frontier, with every optimal multiplier a supergradient; C1.4 path-wise certified gap; C1.5–C1.6 linear penalties and their one-LP fit; CVaR and chance constraints.
+- `e2_pareto_tariffs/THEORY.md`: C2.1 (a) individual rationality, (b) ISO profit for any usage, (c) proximal steps with Güler's rate, each with its minimal assumptions; welfare split; C2.4 prices from bids with a Fenchel–Young stopping certificate; C2.5 convergence under summable price errors; extensions (hard reliability with Slater, rebates, previous-aggregate prices, real days); #9.1 safeguarded learned curvature.
+- `e3_rp_certificate/THEORY.md`: C3.1 identified sets (convex, sharp, aggregable, one second-order cone program); C3.2 monotonicity balls; C3.3 local width; C3.4 certificates (the peak is sharp; EUE and cost are relaxations); C3.5 sound sets under bounded net-load errors; #4.1 safe deployment.
+- `e4_certified_rounds/THEORY.md`: CPR.1 (a) individual rationality, (b) exact profit identity with a Bregman divergence, (r) reliability, (s) no stalling with a closed-form curvature, (c) proximal-subgradient convergence; CPR.2 welfare per round; CPR.3 certified ISO loss; CPR.4 a single log certifies no improvement.

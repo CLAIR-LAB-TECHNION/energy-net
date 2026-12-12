@@ -27,7 +27,8 @@ estimated on independent test paths. The certified suboptimality of a policy at
 its own EUE is estimated path by path (paired), and the dp policies give the
 achievable side of the sandwich  J_dp <= J*(d) <= U(d).
 
-Run:  python -m research.e1_certified_bound.bound [--quick]
+Run:  python -m research.e1_certified_bound.bound [--quick] [--seed S] [--variant NAME]
+      (seed 0 with the base variant reproduces results/bound_full.md; VARIANTS lists the others)
 """
 
 import argparse
@@ -65,6 +66,16 @@ class Params:
         t = np.arange(self.horizon) * 24.0 / self.horizon
         bump = lambda c, w: np.exp(-0.5 * ((t - c) / w) ** 2)
         return 52.0 + 14.0 * bump(8.0, 1.5) + 34.0 * bump(19.0, 2.0)
+
+
+# Model variants for the robustness runs (slurm/bound.sbatch): changes to the base Params.
+VARIANTS = {
+    "base": {},
+    "small_battery": dict(energy=20.0, power=5.0),
+    "large_battery": dict(energy=80.0, power=20.0),
+    "frequent_outages": dict(p_fail=0.06),
+    "noisy_demand": dict(sigma=5.0),
+}
 
 
 def sample(params: Params, m: int, seed: int):
@@ -269,6 +280,11 @@ def run_policy(params: Params, scen, policy: str, knob: float, dp=None):
         else:  # plan, executed open loop (always SoC-feasible)
             chg, dis = plan[0][:, t], plan[1][:, t]
         r, shed, soc = execute(params, demand[:, t], avail, soc, chg, dis)
+        # Every policy keeps the stored energy in [0, energy] by construction; the clip below
+        # only removes linear-program round-off, and the assertion makes sure that is all it does.
+        outside = np.maximum(-soc, 0.0) + np.maximum(soc - params.energy, 0.0)
+        assert outside.max() <= 1e-6, (
+            f"policy {policy} left the battery range by {outside.max():.2e} kWh")
         soc = np.clip(soc, 0.0, params.energy)
         path[:, t] = soc
         total_r += r
@@ -372,11 +388,21 @@ BLOCK = 12                  # penalty weights shared within 6-hour blocks
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--quick", action="store_true")
+    parser.add_argument("--seed", type=int, default=0,
+                        help="0 reproduces the reported results; other seeds draw new paths")
+    parser.add_argument("--variant", default="base", choices=sorted(VARIANTS))
+    parser.add_argument("--train", type=int, default=None, help="training paths")
+    parser.add_argument("--test", type=int, default=None, help="test paths")
+    parser.add_argument("--tag", default=None)
     args = parser.parse_args()
-    tag = "quick" if args.quick else "full"
-    params = Params()
+    mode = "quick" if args.quick else "full"
+    default_run = args.seed == 0 and args.variant == "base"
+    tag = args.tag or (mode if default_run else f"{mode}_{args.variant}_seed{args.seed}")
+    params = Params(**VARIANTS[args.variant])
     m_train, m_test = (60, 150) if args.quick else (200, 400)
-    train, test = sample(params, m_train, 1), sample(params, m_test, 2)
+    m_train, m_test = args.train or m_train, args.test or m_test
+    seeds = (1, 2) if args.seed == 0 else ([args.seed, 1], [args.seed, 2])
+    train, test = sample(params, m_train, seeds[0]), sample(params, m_test, seeds[1])
     mu_grid = ((0.3, 1.0, 3.0) if args.quick
                else (0.1, 0.3, 0.6, 1.0, 1.5, 2.0, 3.0, 5.0, 8.0))
     # Bonferroni over the multiplier grid and the two bounds (oracle and penalized).
@@ -449,6 +475,7 @@ def main():
 
     lines = [
         f"# E1: certified bound for constrained storage control ({tag})", "",
+        f"Variant {args.variant} ({VARIANTS[args.variant] or 'base parameters'}), seed {args.seed}. "
         f"{m_test} test paths, horizon {params.horizon} steps (half-hours). The information penalty "
         f"is fitted on {m_train} independent training paths (lags 1-{max(LAGS)}, weights shared "
         f"in blocks of {BLOCK} steps). Upper confidence limits (UCL) are one-sided 95% with a "

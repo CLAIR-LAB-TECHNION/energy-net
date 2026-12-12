@@ -16,11 +16,13 @@ Checks:
   * realized EUE <= certified EUE bound, realized cost <= certified cost bound;
   * the bounds shrink as history grows (nested data);
   * the #4 loop never deploys an uncertified tariff and never violates the limit.
-With noisy net-load estimates the logged pairs are no longer exactly
-rationalizable; the sets then use the minimal Afriat slack and we report
-the containment rate.
+With net-load estimates that are off by at most delta per interval (bounded
+uniform errors), the sets use the per-row slacks of Proposition C3.5, which
+provably keep the true response inside; we report containment and the price
+of soundness (how much wider the sets get).
 
-Run:  python -m research.e3_rp_certificate.certificate [--quick]
+Run:  python -m research.e3_rp_certificate.certificate [--quick] [--seed S]
+      [--sections cert,local,mono,noise,loop] [--deltas 0.02,0.05]
 """
 
 import argparse
@@ -96,42 +98,67 @@ def device_tariff(a: np.ndarray, curvature: float, net_load: np.ndarray) -> Pers
     return PersonalTariffs.individual(buy, buy, curvature, np.zeros(a.shape[0]))
 
 
-def log_day(world, day, tariffs, net_noise=0.0, rng=None):
+def estimate_net(load, pv, noise=0.0, rng=None):
+    """The ISO's net-load estimate: exact, or off by a bounded error uniform in [-noise, noise]."""
+    n_hat = load - pv
+    if noise > 0:
+        n_hat = n_hat + rng.uniform(-noise, noise, n_hat.shape)
+    return n_hat
+
+
+def log_day(world, day, tariffs, noise=0.0, rng=None):
     """(b [N, T], pi [N, T], q [N, T]) of one logged day; b uses the ISO's net-load estimate."""
     load, pv, _ = world.inputs(day)
     q = world.respond(day, tariffs)
     pi = effective_prices(tariffs.buy, tariffs.quadratic, q)
-    n_hat = load - pv
-    if net_noise > 0:
-        n_hat = n_hat + net_noise * rng.standard_normal(n_hat.shape)
-    return q - n_hat, pi, q
+    return q - estimate_net(load, pv, noise, rng), pi, q
 
 
-def certify(world, day, tariffs, hist_b, hist_pi, net_noise=0.0, rng=None, slack_floor=1e-7,
+def certify(world, day, tariffs, hist_b, hist_pi, noise=0.0, rng=None, slack_floor=1e-7,
             structure=False):
     """Identified ranges for every prosumer and the certified aggregate bounds.
 
-    ``structure=True`` adds the storage assumptions (power limit = largest logged |b|,
-    no energy creation over the day); otherwise the sets use revealed preference only.
+    ``structure=True`` adds the storage assumptions: the nameplate power ratings
+    (-discharge rate <= b_t <= charge rate, grid side) and no energy creation over the day
+    (sum_t b_t >= 0); otherwise the sets use revealed preference only.
+
+    ``noise`` = delta > 0: every net-load estimate (history and this day) is off by at most
+    delta per interval. The sets then use the sound slacks of THEORY.md, Proposition C3.5
+    (2 delta ||pi_k||_1 on rows supported by logged day k, 2 delta P on rows supported by the
+    new day) and the structure widened by delta, so the true response stays inside.
     """
     load, pv, base = world.inputs(day)
-    n_hat = load - pv
-    if net_noise > 0:
-        n_hat = n_hat + net_noise * rng.standard_normal(n_hat.shape)
+    n_hat = estimate_net(load, pv, noise, rng)
     n, t = load.shape
+    if noise > 0 and not structure:
+        raise ValueError("sound noisy sets need the power ratings (structure=True)")
+    battery = world.market.population.battery
     curvature = float(tariffs.quadratic[0])
     lo, hi, slacks = np.empty((n, t)), np.empty((n, t)), np.empty(n)
     sets, fallbacks = [], 0
     for i in range(n):
-        slack = max(slack_floor, afriat_slack(hist_b[:, i], hist_pi[:, i]) * 1.01)
-        ident = IdentifiedSet(hist_b[:, i], hist_pi[:, i], slack=slack,
-                              rate=float(np.abs(hist_b[:, i]).max()) if structure else None,
-                              storage=structure)
+        support = 2.0 * noise * np.abs(hist_pi[:, i]).sum(axis=1)          # [K]
+        k_count = support.shape[0]
+        slack = max(slack_floor, afriat_slack(
+            hist_b[:, i], hist_pi[:, i], np.repeat(support[:, None], k_count, axis=1)) * 1.01)
+        limits = {}
+        if structure:
+            limits = dict(lower=-battery.discharge_rate[i] - noise,
+                          upper=battery.charge_rate[i] + noise, energy=-t * noise)
+        ident = IdentifiedSet(hist_b[:, i], hist_pi[:, i], slack=slack, support_slack=support,
+                              **limits)
         a = tariffs.buy[i] + curvature * n_hat[i]
-        lo[i], hi[i] = ident.bounds(a, curvature)
+        new_slack = 0.0
+        if noise > 0:
+            # ||pi'(q)||_1 <= ||buy||_1 + c ||q||_1 and |q_t| <= |n_hat_t| + rate + delta.
+            rate = max(battery.charge_rate[i], battery.discharge_rate[i])
+            p_bar = (np.abs(tariffs.buy[i]).sum()
+                     + curvature * (np.abs(n_hat[i]) + rate + noise).sum())
+            new_slack = 2.0 * noise * p_bar
+        lo[i], hi[i] = ident.bounds(a, curvature, new_slack)
         fallbacks += ident.fallbacks
         slacks[i] = slack
-        sets.append((ident, a))
+        sets.append((ident, a, new_slack))
     q_lo, q_hi = n_hat + lo, n_hat + hi
     upper = base + q_hi.sum(axis=0)
     lower = base + q_lo.sum(axis=0)
@@ -159,8 +186,9 @@ def evaluate(world, day, cert, tariffs, tol=1e-4):
     q = world.respond(day, tariffs)
     real = realized(world, day, q)
     inside_box = (q >= cert["q_lo"] - tol) & (q <= cert["q_hi"] + tol)
-    contained = [ident.contains(q[i] - cert["n_hat"][i], a, cert["curvature"], tol=1e-5)
-                 for i, (ident, a) in enumerate(cert["sets"])]
+    contained = [ident.contains(q[i] - cert["n_hat"][i], a, cert["curvature"], new_slack,
+                                tol=1e-5)
+                 for i, (ident, a, new_slack) in enumerate(cert["sets"])]
     return dict(
         curvature=cert["curvature"],
         width_mean=float((cert["q_hi"] - cert["q_lo"]).mean()),
@@ -178,18 +206,39 @@ def evaluate(world, day, cert, tariffs, tol=1e-4):
     ), q
 
 
-def build_history(world, days, net_noise=0.0, rng=None, return_last=False):
-    hb, hp, last = [], [], None
+def history_logs(world, days):
+    """Raw logs of the history days: usage, effective prices and true net loads.
+
+    Keeping the raw logs lets every noise level reuse the same tariffs and responses
+    (only the ISO's net-load estimates differ).
+    """
+    qs, pis, nets, last = [], [], [], None
     for k, day in enumerate(days):
         tariffs = world.history_tariff(KINDS[k % len(KINDS)], day)
-        b, pi, _ = log_day(world, day, tariffs, net_noise, rng)
-        hb.append(b); hp.append(pi)
+        load, pv, _ = world.inputs(day)
+        q = world.respond(day, tariffs)
+        qs.append(q)
+        pis.append(effective_prices(tariffs.buy, tariffs.quadratic, q))
+        nets.append(load - pv)
         if float(tariffs.quadratic[0]) == 1.0:
-            load, pv, _ = world.inputs(day)
             last = device_price(tariffs, load - pv)
+    return dict(q=np.stack(qs), pi=np.stack(pis), net=np.stack(nets), a_last=last)
+
+
+def history_pairs(logs, noise=0.0, rng=None):
+    """(b [K, N, T], pi [K, N, T]) with b = q - (estimated net load)."""
+    n_hat = logs["net"]
+    if noise > 0:
+        n_hat = n_hat + rng.uniform(-noise, noise, n_hat.shape)
+    return logs["q"] - n_hat, logs["pi"]
+
+
+def build_history(world, days, noise=0.0, rng=None, return_last=False):
+    logs = history_logs(world, days)
+    hb, hp = history_pairs(logs, noise, rng)
     if return_last:
-        return np.stack(hb), np.stack(hp), last
-    return np.stack(hb), np.stack(hp)
+        return hb, hp, logs["a_last"]
+    return hb, hp
 
 
 def baseline_eue(world, day):
@@ -248,135 +297,170 @@ def run_loop(world, rule, hist_b, hist_pi, a_last, first_day, n_days, thetas=(0.
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--quick", action="store_true")
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--sections", default="cert,local,mono,noise,loop")
+    parser.add_argument("--deltas", default=None, help="comma-separated noise bounds (kWh)")
+    parser.add_argument("--tag", default=None, help="output name (default: from the arguments)")
     args = parser.parse_args()
-    tag = "quick" if args.quick else "full"
+    sections = set(args.sections.split(","))
+    tag = ("quick" if args.quick else "full") + (f"_seed{args.seed}" if args.seed else "")
+    if sections != {"cert", "local", "mono", "noise", "loop"}:
+        tag += "_" + "-".join(sorted(sections))
+    tag = args.tag or tag
     n_hist = 8 if args.quick else 12
     curvatures = (0.1, 1.0) if args.quick else (0.03, 0.1, 0.3, 1.0)
+    deltas = (tuple(float(x) for x in args.deltas.split(",")) if args.deltas
+              else ((0.05,) if args.quick else (0.02, 0.05)))
     loop_days = 2 if args.quick else 5
     OUT.mkdir(parents=True, exist_ok=True)
     started = time.time()
-    world = World(days=n_hist + 1 + loop_days)
+    world = World(seed=args.seed, days=n_hist + 1 + loop_days)
     hist_days = list(range(n_hist))
     eval_day = n_hist
-    hist_b, hist_pi, a_last = build_history(world, hist_days, return_last=True)
+    logs = history_logs(world, hist_days)
+    hist_b, hist_pi = history_pairs(logs)
+    a_last = logs["a_last"]
     price, q_star = world.plan(eval_day)
+    rows, local, mono, noisy, loop = [], [], [], [], {}
 
     # 1. Certificates for personal-reference tariffs on a new day (exact net loads).
-    rows = []
-    for structure in (False, True):
-        for c in curvatures:
-            tariffs = designs.personal_reference(price, q_star, c)
-            cert = certify(world, eval_day, tariffs, hist_b, hist_pi, structure=structure)
-            row, _ = evaluate(world, eval_day, cert, tariffs)
-            row["history_days"] = n_hist
-            row["sets"] = "RP + storage" if structure else "RP only"
-            rows.append(row)
-            print("certificate", row, flush=True)
+    if "cert" in sections:
+        for structure in (False, True):
+            for c in curvatures:
+                tariffs = designs.personal_reference(price, q_star, c)
+                cert = certify(world, eval_day, tariffs, hist_b, hist_pi, structure=structure)
+                row, _ = evaluate(world, eval_day, cert, tariffs)
+                row["history_days"] = n_hist
+                row["sets"] = "RP + storage" if structure else "RP only"
+                rows.append(row)
+                print("certificate", row, flush=True)
 
     # 1b. Local steps: interpolate, in device space, from the last logged c = 1 tariff
     # towards the target design (planner price and reference) on the new day.
-    local = []
-    load_e, pv_e, _ = world.inputs(eval_day)
-    target = device_price(designs.personal_reference(price, q_star, 1.0), load_e - pv_e)
-    for theta in (0.0, 0.25, 0.5, 1.0):
-        a_theta = (1 - theta) * a_last + theta * target
-        tariffs = device_tariff(a_theta, 1.0, load_e - pv_e)
-        cert = certify(world, eval_day, tariffs, hist_b, hist_pi, structure=True)
-        row, _ = evaluate(world, eval_day, cert, tariffs)
-        row["theta"] = theta
-        local.append(row)
-        print("local", theta, row, flush=True)
+    if "local" in sections:
+        load_e, pv_e, _ = world.inputs(eval_day)
+        target = device_price(designs.personal_reference(price, q_star, 1.0), load_e - pv_e)
+        for theta in (0.0, 0.25, 0.5, 1.0):
+            a_theta = (1 - theta) * a_last + theta * target
+            tariffs = device_tariff(a_theta, 1.0, load_e - pv_e)
+            cert = certify(world, eval_day, tariffs, hist_b, hist_pi, structure=True)
+            row, _ = evaluate(world, eval_day, cert, tariffs)
+            row["theta"] = theta
+            local.append(row)
+            print("local", theta, row, flush=True)
 
     # 2. Monotonicity in data: nested histories, one tariff.
-    mono = []
     c_mono = 0.3
-    tariffs = designs.personal_reference(price, q_star, c_mono)
-    for k in sorted({max(2, n_hist // 4), n_hist // 2, n_hist}):
-        cert = certify(world, eval_day, tariffs, hist_b[:k], hist_pi[:k], structure=True)
-        row, _ = evaluate(world, eval_day, cert, tariffs)
-        row["history_days"] = k
-        mono.append(row)
-        print("monotone", k, row, flush=True)
+    if "mono" in sections:
+        tariffs = designs.personal_reference(price, q_star, c_mono)
+        for k in sorted({max(2, n_hist // 4), n_hist // 2, n_hist}):
+            cert = certify(world, eval_day, tariffs, hist_b[:k], hist_pi[:k], structure=True)
+            row, _ = evaluate(world, eval_day, cert, tariffs)
+            row["history_days"] = k
+            mono.append(row)
+            print("monotone", k, row, flush=True)
 
-    # 3. Noisy net-load estimates (the ISO does not know n exactly).
-    noisy = []
-    for sigma in ((0.05,) if args.quick else (0.02, 0.05)):
-        rng = np.random.default_rng([11, int(sigma * 1000)])
-        nb, npi = build_history(world, hist_days, net_noise=sigma, rng=rng)
-        tariffs = designs.personal_reference(price, q_star, 0.3)
-        cert = certify(world, eval_day, tariffs, nb, npi, net_noise=sigma, rng=rng,
-                       structure=True)
-        row, _ = evaluate(world, eval_day, cert, tariffs)
-        row["net_noise"] = sigma
-        noisy.append(row)
-        print("noisy", sigma, row, flush=True)
+    # 3. Bounded net-load errors (Proposition C3.5): same tariffs and responses as above,
+    # only the ISO's net-load estimates change. delta = 0 is the exact reference.
+    if "noise" in sections:
+        tariffs = designs.personal_reference(price, q_star, c_mono)
+        for delta in (0.0,) + deltas:
+            rng = np.random.default_rng([11, args.seed, int(round(delta * 1e4))])
+            nb, npi = history_pairs(logs, delta, rng)
+            cert = certify(world, eval_day, tariffs, nb, npi, noise=delta, rng=rng,
+                           structure=True)
+            row, _ = evaluate(world, eval_day, cert, tariffs)
+            row["noise"] = delta
+            noisy.append(row)
+            print("noisy", delta, row, flush=True)
 
     # 4. Safe-deployment loop (#4): certify a menu of steps, deploy a certified one, log the day.
-    loop = {rule: run_loop(world, rule, hist_b, hist_pi, a_last, eval_day + 1, loop_days)
-            for rule in ("lowest cost bound", "largest certified step")}
+    if "loop" in sections:
+        loop = {rule: run_loop(world, rule, hist_b, hist_pi, a_last, eval_day + 1, loop_days)
+                for rule in ("lowest cost bound", "largest certified step")}
 
     elapsed = time.time() - started
     lines = [f"# E3: revealed-preference certificates ({tag})", "",
-             f"40 prosumers, share 0.3, {n_hist} history days cycling flat / TOU / dynamic / "
-             f"personal-reference tariffs, evaluation on day {eval_day} with personal-reference "
-             f"tariffs (planner price and reference). Run time {elapsed:.0f} s.", "",
-             "## 1. Certificates on a new day (net loads known)", "",
-             "Widths are per prosumer and interval (kWh); the aggregate width is the certified "
-             "range of total load per interval. RP only = convexity of the device cost alone; "
-             "RP + storage adds the power limit seen in the logs and no energy creation.", "",
-             "| sets | c | mean width (kWh) | max width | aggregate width | set containment | "
-             "aggregate inside | certified peak | realized peak | EUE bound | EUE | "
-             "cost bound | cost |",
-             "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
-    for r in rows:
-        lines.append(f"| {r['sets']} | {r['curvature']} | {r['width_mean']:.3f} | {r['width_max']:.2f} | "
-                     f"{r['aggregate_width_mean']:.2f} | {r['set_containment']:.3f} | "
-                     f"{'yes' if r['aggregate_inside'] else 'NO'} | {r['certified_peak']:.1f} | "
-                     f"{r['realized_peak']:.1f} | {r['eue_bound']:.3f} | {r['eue']:.3f} | "
-                     f"{r['cost_bound']:.1f} | {r['cost']:.1f} |")
-    lines += ["", "## 1b. Local steps are certified tightly (RP + storage, c = 1)", "",
-              "theta interpolates the device-space marginal price from the last logged c = 1 "
-              "tariff (theta = 0) to the target design (theta = 1).", "",
-              "| theta | mean width (kWh) | aggregate width | set containment | certified peak | "
-              "realized peak | EUE bound | EUE |", "|---|---|---|---|---|---|---|---|"]
-    for r in local:
-        lines.append(f"| {r['theta']} | {r['width_mean']:.3f} | {r['aggregate_width_mean']:.2f} | "
-                     f"{r['set_containment']:.3f} | {r['certified_peak']:.1f} | "
-                     f"{r['realized_peak']:.1f} | {r['eue_bound']:.3f} | {r['eue']:.3f} |")
-    lines += ["", f"## 2. More data, smaller sets (RP + storage, c = {c_mono})", "",
-              "| history days | mean width | aggregate width | EUE bound | cost bound | "
-              "set containment |", "|---|---|---|---|---|---|"]
-    for r in mono:
-        lines.append(f"| {r['history_days']} | {r['width_mean']:.3f} | "
-                     f"{r['aggregate_width_mean']:.2f} | {r['eue_bound']:.3f} | "
-                     f"{r['cost_bound']:.1f} | {r['set_containment']:.3f} |")
-    lines += ["", "## 3. Noisy net-load estimates (RP + storage, c = 0.3)", "",
-              "| sigma (kWh) | max Afriat slack | mean width | set containment | "
-              "aggregate inside | EUE bound | EUE |", "|---|---|---|---|---|---|---|"]
-    for r in noisy:
-        lines.append(f"| {r['net_noise']} | {r['max_slack']:.2e} | {r['width_mean']:.3f} | "
-                     f"{r['set_containment']:.3f} | {'yes' if r['aggregate_inside'] else 'NO'} | "
-                     f"{r['eue_bound']:.3f} | {r['eue']:.3f} |")
-    lines += ["", "## 4. Safe-deployment loop (#4)", "",
-              "Limit = EUE without any battery use that day. Menu = steps theta in "
-              "{0, 0.25, 0.5, 1} from the last deployed tariff towards that day's target design "
-              "(device space, c = 1), certified with RP + storage sets; flat tariff if none is "
-              "certified. Target cost = realized cost had the full target been posted.", ""]
-    fmt = (lambda v: "-" if v is None else f"{v:.3f}")
-    for rule, entries in loop.items():
-        lines += [f"Rule: **{rule}**", "",
-                  "| day | deployed | limit | EUE bound | realized EUE | cost bound | "
-                  "realized cost | target cost |", "|---|---|---|---|---|---|---|---|"]
-        for e in entries:
-            lines.append(f"| {e['day']} | {e['choice']} | {e['limit']:.3f} | "
-                         f"{fmt(e['eue_bound'])} | {e['eue']:.3f} | {fmt(e['cost_bound'])} | "
-                         f"{e['cost']:.3f} | {e['target_cost']:.3f} |")
+             f"Seed {args.seed}, 40 prosumers, share 0.3, {n_hist} history days cycling flat / "
+             f"TOU / dynamic / personal-reference tariffs, evaluation on day {eval_day} with "
+             f"personal-reference tariffs (planner price and reference). Run time "
+             f"{elapsed:.0f} s.", ""]
+    if rows:
+        lines += ["## 1. Certificates on a new day (net loads known)", "",
+                  "Widths are per prosumer and interval (kWh); the aggregate width is the "
+                  "certified range of total load per interval. RP only = convexity of the device "
+                  "cost alone; RP + storage adds the nameplate power ratings and no energy "
+                  "creation over the day.", "",
+                  "| sets | c | mean width (kWh) | max width | aggregate width | set containment | "
+                  "aggregate inside | certified peak | realized peak | EUE bound | EUE | "
+                  "cost bound | cost |",
+                  "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+        for r in rows:
+            lines.append(f"| {r['sets']} | {r['curvature']} | {r['width_mean']:.3f} | "
+                         f"{r['width_max']:.2f} | {r['aggregate_width_mean']:.2f} | "
+                         f"{r['set_containment']:.3f} | "
+                         f"{'yes' if r['aggregate_inside'] else 'NO'} | {r['certified_peak']:.1f} | "
+                         f"{r['realized_peak']:.1f} | {r['eue_bound']:.3f} | {r['eue']:.3f} | "
+                         f"{r['cost_bound']:.1f} | {r['cost']:.1f} |")
         lines.append("")
+    if local:
+        lines += ["## 1b. Local steps are certified tightly (RP + storage, c = 1)", "",
+                  "theta interpolates the device-space marginal price from the last logged c = 1 "
+                  "tariff (theta = 0) to the target design (theta = 1).", "",
+                  "| theta | mean width (kWh) | aggregate width | set containment | certified peak | "
+                  "realized peak | EUE bound | EUE |", "|---|---|---|---|---|---|---|---|"]
+        for r in local:
+            lines.append(f"| {r['theta']} | {r['width_mean']:.3f} | "
+                         f"{r['aggregate_width_mean']:.2f} | {r['set_containment']:.3f} | "
+                         f"{r['certified_peak']:.1f} | {r['realized_peak']:.1f} | "
+                         f"{r['eue_bound']:.3f} | {r['eue']:.3f} |")
+        lines.append("")
+    if mono:
+        lines += [f"## 2. More data, smaller sets (RP + storage, c = {c_mono})", "",
+                  "| history days | mean width | aggregate width | EUE bound | cost bound | "
+                  "set containment |", "|---|---|---|---|---|---|"]
+        for r in mono:
+            lines.append(f"| {r['history_days']} | {r['width_mean']:.3f} | "
+                         f"{r['aggregate_width_mean']:.2f} | {r['eue_bound']:.3f} | "
+                         f"{r['cost_bound']:.1f} | {r['set_containment']:.3f} |")
+        lines.append("")
+    if noisy:
+        lines += [f"## 3. Bounded net-load errors (Proposition C3.5; RP + storage, c = {c_mono})",
+                  "",
+                  "Every net-load estimate (history and the new day) is off by an error drawn "
+                  "uniformly from [-delta, delta] per interval. The sets use the sound per-row "
+                  "slacks; delta = 0 is the exact reference on the same tariffs and responses.",
+                  "",
+                  "| delta (kWh) | mean width | aggregate width | set containment | "
+                  "aggregate inside | certified peak | EUE bound | EUE |",
+                  "|---|---|---|---|---|---|---|---|"]
+        for r in noisy:
+            lines.append(f"| {r['noise']} | {r['width_mean']:.3f} | "
+                         f"{r['aggregate_width_mean']:.2f} | {r['set_containment']:.3f} | "
+                         f"{'yes' if r['aggregate_inside'] else 'NO'} | "
+                         f"{r['certified_peak']:.1f} | {r['eue_bound']:.3f} | {r['eue']:.3f} |")
+        lines.append("")
+    if loop:
+        lines += ["## 4. Safe-deployment loop (#4)", "",
+                  "Limit = EUE without any battery use that day. Menu = steps theta in "
+                  "{0, 0.25, 0.5, 1} from the last deployed tariff towards that day's target "
+                  "design (device space, c = 1), certified with RP + storage sets; flat tariff if "
+                  "none is certified. Target cost = realized cost had the full target been "
+                  "posted.", ""]
+        fmt = (lambda v: "-" if v is None else f"{v:.3f}")
+        for rule, entries in loop.items():
+            lines += [f"Rule: **{rule}**", "",
+                      "| day | deployed | limit | EUE bound | realized EUE | cost bound | "
+                      "realized cost | target cost |", "|---|---|---|---|---|---|---|---|"]
+            for e in entries:
+                lines.append(f"| {e['day']} | {e['choice']} | {e['limit']:.3f} | "
+                             f"{fmt(e['eue_bound'])} | {e['eue']:.3f} | {fmt(e['cost_bound'])} | "
+                             f"{e['cost']:.3f} | {e['target_cost']:.3f} |")
+            lines.append("")
     (OUT / f"certificate_{tag}.md").write_text("\n".join(lines), encoding="utf-8")
     (OUT / f"certificate_{tag}.json").write_text(
-        json.dumps(dict(certificates=rows, local=local, monotone=mono, noisy=noisy, loop=loop),
-                   indent=1,
-                   default=float), encoding="utf-8")
+        json.dumps(dict(seed=args.seed, certificates=rows, local=local, monotone=mono,
+                        noisy=noisy, loop=loop), indent=1, default=float), encoding="utf-8")
     print("\n".join(lines))
 
 
