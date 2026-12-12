@@ -9,7 +9,7 @@ name: energy-net
 channels:
   - conda-forge
 dependencies:
-  - python=3.15           
+  - python=3.14           
   - pip
   # Core (setup.cfg install_requires), from conda-forge for prebuilt binaries
   - numpy>=2
