@@ -1,0 +1,132 @@
+# D2: Price of uniformity. Support vs. implementation of storage coordination
+
+## Model
+- **Intervals and demand.** Intervals $t = 1, \dots, T$. Inflexible demand $d_t$.
+- **Generation.** Convex, increasing generation cost $C_t(y)$: a merit order, or quadratic in the stylized case. Capacity $\kappa_t$. Unserved energy $(y - \kappa_t)^+$ is valued at VoLL.
+- **Prosumers.** Prosumer $i$ has net load $n_i \in \mathbb{R}^T$ (load − PV) and a battery feasible set $\mathcal{B}_i$, a polytope given by:
+  - rates;
+  - capacity;
+  - efficiency;
+  - a terminal level.
+
+  Its net exchange is $q_i = n_i + b_i$ with $b_i \in \mathcal{B}_i$.
+- **Welfare.** Load is inelastic, so welfare is minus the system cost:
+
+  $$W(b) = -\left[\sum_t C_t\Big(d_t + \sum_i q_{i,t}\Big) + \text{VoLL} \sum_t \text{shed}_t + \text{wear}(b)\right].$$
+
+  Payments are transfers.
+- **Tariff.** The tariff of prosumer $i$ is a price vector $p_i \in \mathbb{R}^T$ plus a curvature $c_i \ge 0$:
+
+  $$\text{bill}_i(q) = p_i^\top q + \frac{c_i}{2}\lVert q \rVert^2.$$
+
+  Uniform means $p_i = p$ and $c_i = c$ for all $i$. Energy-Net's original "quadratic pricing" is uniform with $c > 0$.
+- **Best response.**
+
+  $$\text{BR}_i(p_i, c_i) = \arg\min_{b \in \mathcal{B}_i} \; \text{bill}_i(n_i + b) + \text{wear}_i(b),$$
+
+  together with a selection (tie-breaking) rule.
+
+## Definitions
+- A tariff profile **supports** $b^\star$ if $b_i^\star \in \text{BR}_i$ for every $i$.
+- It **uniquely implements** $b^\star$ if $\text{BR}_i = \lbrace b_i^\star \rbrace$ for every $i$.
+- It **$\delta$-robustly implements** $b^\star$ if unique implementation survives every price perturbation with $\lVert \Delta p_i \rVert_\infty < \delta$.
+
+## Results
+
+**P1 (Support: first welfare theorem).**
+- *Claim.* If $\lambda_t \in \partial C_t(y_t^\star)$ for every $t$, the uniform linear price $p = \lambda$ supports every planner optimum $b^\star$.
+- *Proof.* KKT decomposition: the planner's Lagrangian separates across prosumers.
+- *Code check.* `test_uniform_marginal_cost_price_supports_the_optimum`.
+
+**P2 (Uniform linear prices make identical prosumers herd).**
+- *Claim.*
+  - Under any uniform linear price, identical prosumers ($\mathcal{B}_i = \mathcal{B}_j$, $n_i = n_j$) have identical best-response sets.
+  - If the best response is unique, it is a **vertex** of $\mathcal{B}_i$, because a unique minimizer of a linear function over a polytope is a vertex.
+  - Battery vertices are bang-bang: every interval is at full rate, at zero, or at a capacity bound.
+- *Consequence.* Any uniform linear tariff that *uniquely* implements a profile gives identical prosumers the same vertex schedule. The aggregate is $N \times$ (one bang-bang schedule).
+- *Why this matters.* The optimum spreads charge across a plateau (valley filling). It is supported only through exact indifference across that plateau: the price is flat at $\lambda$ there. So it is **not $\delta$-robustly implementable for any $\delta > 0$**. An arbitrarily small price error, or identical tie-breaking, turns it into a herd.
+
+**P3 (Price of uniformity: stylized closed form).**
+- *Setting.*
+  - $N$ identical lossless batteries with rate $r$ and energy $E = m r$ (so each needs $m$ intervals of full-rate charging).
+  - A flat valley of length $L \ge m$ with base load $d$.
+  - Quadratic cost $C(y) = \frac{a}{2} y^2$.
+- *Optimum.* Spread the charge evenly: the total charging rate in each valley interval is $x_t^\star = NE/L$.
+- *Excess cost.*
+  - Robust uniform linear pricing:
+
+    $$\Delta_1 = \frac{a}{2}\, N^2 r^2 m \left(1 - \frac{m}{L}\right).$$
+
+  - $K$ equal groups, each with its own linear tariff and $Km \le L$:
+
+    $$\Delta_K = \frac{a}{2}\, N^2 r^2 m \left(\frac{1}{K} - \frac{m}{L}\right).$$
+
+  - When $K \ge L/m$, the excess is 0.
+- *Proof sketch.* Group $k$'s members share one vertex: $m$ intervals at rate $Nr/K$. By convexity (Jensen), the best placement has groups that do not overlap. Then
+
+  $$\sum_t x_t^2 = Km \left(\frac{Nr}{K}\right)^2 = \frac{m N^2 r^2}{K}, \qquad \text{compared with} \qquad L \left(\frac{NE}{L}\right)^2 = \frac{m^2 N^2 r^2}{L}$$
+
+  at the optimum. The base-load cross terms are equal, so the difference times $\frac{a}{2}$ is $\Delta_K$.
+- *Reading.*
+  - The loss grows like $N^2$ (adoption squared).
+  - It decays like $1/K$ in the tariff granularity.
+  - The same holds on the discharge side, at the evening peak.
+- *Code check.* `stylized.py`, table 1.
+
+**P4 (Reliability price of uniformity).**
+- *Setting.* Valley capacity $\kappa$, with headroom $h = \kappa - d < Nr$, but enough total headroom: $Lh \ge NE$.
+- *Claim.*
+  - Every robust uniform linear tariff that makes batteries charge sheds at least $m\,(Nr - h) > 0$ in the valley.
+  - The only alternative is to forgo the batteries' evening peak shaving.
+  - $K \ge \lceil Nr/h \rceil$ staggered groups (with $Km \le L$) give zero valley shedding while keeping the peak shaving.
+- *Code check.* `stylized.py`, table 2.
+
+**P5 (Minimal personalization: a personal reference).**
+- *(a) Personal tariffs implement the optimum.* For any $c > 0$, the tariffs $p_i = \lambda - c\,q_i^\star$ with $c_i = c$ uniquely implement $b^\star$. The objective is strictly convex in $b$, because $b \mapsto q$ is an injective affine map. The prosumer's KKT conditions at $b_i^\star$ coincide with the planner's KKT restricted to $i$.
+  - Equivalent bill:
+
+    $$\text{bill}_i(q) = \lambda^\top q + \frac{c}{2}\lVert q - q_i^\star \rVert^2 - \frac{c}{2}\lVert q_i^\star \rVert^2.$$
+
+    That is a uniform marginal price plus a personal deviation charge around a **personal reference schedule** $q_i^\star$. The last term is a constant; a fixed charge of $\frac{c}{2}\lVert q_i^\star \rVert^2$ cancels it and makes the tariff revenue-neutral (the form used in the proposal and in D3).
+- *(b) A uniform curvature does not.* Suppose prosumers $i$ and $j$ operate their batteries strictly inside their limits in intervals $t$ and $t'$. If $q_{i,t}^\star - q_{i,t'}^\star \ne q_{j,t}^\star - q_{j,t'}^\star$, no uniform $(p, c)$ uniquely implements $b^\star$. Their first-order conditions would need
+
+  $$c\,(q_{i,t}^\star - q_{i,t'}^\star) = p_{t'} - p_t = c\,(q_{j,t}^\star - q_{j,t'}^\star).$$
+
+  - Heterogeneous net loads, such as PV vs. no PV, generically violate this.
+- *(c) Robustness.* With curvature $c$ the best response is $\frac{1}{c}$-Lipschitz in prices, because the objective is $c$-strongly convex. Small price errors cause small deviations, not herd jumps.
+- *(d) The information trade-off.* Computing $q_i^\star$ requires a model of prosumer $i$: its net-load forecast and its battery. Errors in an ISO-learned $\hat q_i$ are enforced more strongly as $c$ grows. As $c \to 0$, the prosumer's private knowledge of its own load dominates, but herding returns.
+  - Hence $c$ trades the ISO's model accuracy against coordination robustness. This is the bridge to **D3**: learning $\hat q_i$ from smart-meter usage vectors.
+- *Code check.* `compare_designs.py` (designs U-Q vs. I-REF) and D3.
+
+## What is new vs. known
+- **Known.**
+  - Rebound or "avalanche" peaks under TOU and dynamic prices.
+  - Randomized pricing as a fix (Li, Yu & Rajagopal 2019; Kim & Poor 2011).
+  - Iterative proximal protocols for EV valley filling (Gan, Topcu & Low 2013), which use multiple communication rounds rather than one posted tariff.
+  - Uniform quadratic pricing (Energy-Net, AAAI-26).
+- **New here.** Day-ahead *posted* tariffs with heterogeneous prosumers and finite capacity, together with:
+  - the support-vs-implementation separation;
+  - the $N^2/K$ price-of-uniformity scaling and its reliability counterpart;
+  - the impossibility result for uniform curvature;
+  - the personal-reference characterization and its information trade-off, which motivates learning prosumer models (D3).
+- **Closest counterpoint (checked Dec 2026): endogenous price feedback.**
+  - *Lion Hirth* (arXiv 2609.35111 on home batteries, 2610.34133 on EVs, 2611.01286 analytical) argues that rebound peaks are artifacts of exogenous prices. With wholesale price feedback, "charging is spread out across hours": the coincident peak goes from +83% to −6% for batteries, and from +260% to +5% for EVs.
+  - His equilibrium is computed as one *aggregate* LP per month. That is exactly the planner's allocation, supported by a price that is flat across the charging window.
+  - Our P1/P2 say this price *supports* but does not *implement* the allocation. On a flat plateau every individual best response is indifferent among the slots, and nothing in the aggregate model selects the spread-out schedule.
+  - Our evidence (`compare_designs_full.md`, share 0.3):
+    - the equilibrium price posted day-ahead gives value capture −0.61 with identical tie-breaking;
+    - 0.84 with idiosyncratic random ties;
+    - −12.5 with a price error of $\sigma = 0.02$;
+    - damped best-response iteration (tâtonnement) does not converge to the equilibrium at high adoption.
+  - So Hirth's conclusion holds only if prosumers select the right point among their ties. The proposal must make this the explicit hypothesis to test, with heterogeneous tie-breaking and learned (RL) prosumers (`research/rl_prosumers`), not assume it away.
+  - Zhou et al. (arXiv 2605.06960) report that a uniform broadcast signal with day-to-day feedback comes close to two-way control. Their benchmarks are heuristic controls, not the social optimum.
+- **Closest mechanism: tracking penalties in iterative EV coordination.**
+  - Ma, Callaway & Hiskens (IEEE TCST 2013) have each EV best-respond to the population-*average* trajectory, giving a near valley-filling Nash equilibrium reached iteratively. Gan, Topcu & Low (2013) use a proximal term in iterative updates.
+  - Our personal reference differs in four ways:
+    1. it is *one-shot* (a posted tariff, no iterations);
+    2. the reference is *personal* ($q_i^\star$ from a model of prosumer $i$, not the population average; the population-average version is our `aggregate_uniform_ref` / `group_ref_1` design, value capture 0.93–0.94);
+    3. it is revenue-neutral through the fixed charge;
+    4. it comes with an identification and robustness theory (D3).
+- **To verify against the literature before claiming novelty:**
+  - Shapley-value or proportional cost-sharing mechanisms (Mohsenian-Rad et al. 2010) use aggregate-dependent, ex-post bills.
+  - Contract-based (subscription) demand response.
