@@ -130,3 +130,13 @@
 - **To verify against the literature before claiming novelty:**
   - Shapley-value or proportional cost-sharing mechanisms (Mohsenian-Rad et al. 2010) use aggregate-dependent, ex-post bills.
   - Contract-based (subscription) demand response.
+
+- **Second audit (2026-12-16, targeted rerun).** A web search with 3-vote checks, run on Sonnet. Verdicts per result:
+  - **P1 (support vs. implementation): partially new**, high confidence.
+    - Lee, Henriquez-Auba, Poolla & Callaway, "Pricing and Energy Trading in Peer-to-Peer Zero Marginal-Cost Microgrids", *IEEE TSG* 13(1):702–714, 2022 ([arXiv 2103.13530](https://arxiv.org/abs/2103.13530)), already prove that "optimal pricing is insufficient to induce agents with batteries to take optimal actions": a flat price over consecutive periods ties battery dispatch (their Remark 5). **Must cite** as the source of the tie mechanism.
+    - Crowley, Kazempour & Mitridati ([arXiv 2309.05363](https://arxiv.org/abs/2309.05363)) assume optimistic tie-breaking and say they cannot guarantee it.
+    - Not found: herding of identical prosumers onto one bang-bang vertex under every uniquely implementing uniform tariff, or the $\delta$-robust notion. The words "support" and "implement" are our framing.
+  - **P3 ($N^2/K$ closed form) and P4 (shedding $m(Nr-h)$, $\lceil Nr/h\rceil$ groups): new as far as found**, medium confidence. The nearest works are simulations: Panda, Li & Tindemans ([arXiv 2403.12215](https://arxiv.org/abs/2403.12215)), segmented EV network tariffs; Schimeczek et al., "Avoiding avalanches", *J. Energy Storage* 148 (2026) 120054, storage units that share price expectations, with a behavioural fix rather than a tariff.
+  - **P5: partially new**, medium confidence. The negative half has a precedent: in EV charging games, inducing spread-out equilibria needs price discrimination ([arXiv 2210.15035](https://arxiv.org/abs/2210.15035), abstract only). The positive half was not found: the personal-reference quadratic tariff with a revenue-neutral fixed charge, implementing the optimum uniquely for every $c>0$.
+  - **Hirth (arXiv 2610.34133)** is already covered above. D2 assumes tariffs posted day-ahead, so prices do not react to the batteries within the day; state this explicitly.
+  - **To read before claiming P3–P5.** Verifiers rejected (0–3 or 1–2) the "not prior art" reading of three sources, so they may overlap more than it seems: [arXiv 2610.18383](https://arxiv.org/abs/2610.18383) (individual DSO prices from OPF multipliers), [MIT CEEPR WP 2024-02](https://ceepr.mit.edu/wp-content/uploads/2024/01/MIT-CEEPR-WP-2024-02.pdf) (distribution tariffs under EV growth), and Crowley et al. on personalized prices.

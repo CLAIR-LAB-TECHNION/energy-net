@@ -264,6 +264,15 @@ Cost bounds for $\theta = 0.25$ are loose: about twice the realized cost.
   - Not found: non-parametric revealed-preference sets as the safety model, which give a deterministic day-one guarantee on an EUE limit.
 - **The honest limitation.** The certificate is informative only for local tariff changes (Proposition C3.3 and the data). So the natural use is *certified local steps*, for example each round of E2. E4 ([../e4_certified_rounds/THEORY.md](../e4_certified_rounds/THEORY.md)) builds this.
 
+**Second audit (2026-12-16, targeted rerun).** A web search with 3-vote checks, run on Sonnet. Several sources were read only as abstracts.
+
+| Claim | Verdict | Closest work and the difference |
+|---|---|---|
+| Theorem C3.1: the identified set for a new quadratic tariff is one exact SOCP | **Partially new**, medium confidence | Chambers & Echenique, "Empirical Welfare Economics", *Theor. Econ.* 20 (2025) 911–939 ([arXiv 2108.03277](https://arxiv.org/abs/2108.03277)): revealed preference plus convexity gives "counterfactual choices for a single consumer", with an iff (sharp) result, but for welfare and efficiency. Deb, Kitamura, Quah & Stoye, *REStud* 90(2) 2023 ([pdf](https://kitamura.sites.yale.edu/sites/default/files/files/DKQS.pdf)): rationalization by $U(x,-p\cdot x)$, which includes quasi-linear utility, and they say it extends to non-linear prices; their object is the welfare ranking of observed price changes. Banzhaf, NBER WP 33225 (2024): counterfactuals from revealed preference by an LP, for discrete alternatives only. Not found: quadratic tariffs, the exact projection as one SOCP, battery data. Cite Chambers–Echenique as the closest antecedent; claim a sharp, tractable specialization, not a new principle. |
+| Proposition C3.4 (aggregated sharp peak and EUE certificate), Proposition C3.3 (local width), safe deployment (#4) | **New as far as found**, low confidence | No source sums identified sets over prosumers, builds a reliability certificate, or bounds the set's diameter. |
+
+**Still to read before claiming novelty.** [arXiv 2507.04396](https://arxiv.org/abs/2507.04396): a verifier vote (1–2) rejected reading it as "not prior art", and its full text could not be parsed.
+
 ## 7. Open problems
 
 1. **Exploration (#4):** which certified step shrinks the sets fastest? Is there a SafeOpt-style reachability result, i.e. the planner's tariff becomes certified in finitely many days under a margin condition?

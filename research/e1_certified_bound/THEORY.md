@@ -218,6 +218,25 @@ Full tables: [results/bound_full.md](results/bound_full.md) (400 test paths, 184
   - Theorem C1.2;
   - Proposition C1.6's minimax reading, which is in the spirit of "relaxed non-anticipativity" in the information-relaxation literature.
 
+**Second audit (2026-12-16).** This was a web search with 3-vote checks of each claim, run on Sonnet. Most sources were read in full; exceptions are noted. Verdict: **partially new, medium confidence.** These papers must be cited:
+
+| Work | What it already has | What it lacks for C1 |
+|---|---|---|
+| Lohndorf & Wozabal, *Oper. Res.* 71(1), 2023, [doi 10.1287/opre.2021.2247](https://doi.org/10.1287/opre.2021.2247) | Information-relaxation upper bounds with *optimized* penalties, used to benchmark a grid-storage bidding policy (battery gap 0.0%, pumped hydro 7.2%) | A risk-neutral owner. No reliability constraint, no multiplier on one, no frontier, no RL. Their multipliers (Prop. 4) encode non-anticipativity, not reliability. |
+| Watson, Wets & Woodruff, *INFORMS J. Comput.* 22, 2010; Ahmed, Luedtke, Song & Xie, *Math. Program.* 162, 2017 | A multiplier on a chance constraint plus relaxed non-anticipativity gives a valid bound. Ahmed et al. Prop. 2 links the chance-constraint dual to CVaR. | Static: one first-stage decision, finitely many scenarios. No adapted policies, value-function penalties, frontier or policy gap. |
+| Brown & Haugh, *Oper. Res.* 65(5), 2017 | The path-by-path gap (policy cost minus penalized clairvoyant value) is almost surely nonnegative. They also give information relaxation plus a Lagrangian for weakly coupled DPs. | Multipliers only on hard per-period coupling constraints. No gap at the policy's own reliability level. |
+| El Shar & Jiang, LBQL, ICML 2020 | Information-relaxation bounds inside Q-learning | Unconstrained MDPs only |
+| Chow, Ghavamzadeh, Janson & Pavone, *JMLR* 18(167), 2018 | The same Lagrangian layer for CVaR- and chance-constrained RL | Local optimality only; no computable bound on the optimal constrained value |
+
+- **Correction to the verdict above.** Lohndorf–Wozabal already use information relaxation to benchmark grid storage, so that part is known. The path-by-path gap *mechanism* is Brown–Haugh's.
+- **Referee risk.** A single state-independent multiplier on a constraint is the dual of enforcing that constraint in discounted expectation. A referee could therefore call the *expectation* case of C1.1 a corollary of Ye–Zhu–Zhou and Brown–Haugh.
+- **Still not found:**
+  - the bound for every non-anticipative policy under *chance or CVaR* constraints in sequential problems;
+  - the certified frontier (C1.3);
+  - the gap at the policy's own reliability level (C1.4);
+  - their use to benchmark RL storage controllers.
+- **Suggested framing:** a dynamic, policy-level generalization of Watson–Wets–Woodruff and Ahmed et al., made computable with Brown–Smith–Sun and Brown–Haugh penalties.
+
 ## 8. Open problems
 
 1. **Penalties from planner duals** for market-scale problems, where a dynamic-programming baseline is impossible and the oracle may be loose.

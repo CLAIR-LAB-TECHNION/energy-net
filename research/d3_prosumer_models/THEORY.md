@@ -193,6 +193,20 @@ All value-capture figures below are vs. the perfect-information planner. Sources
   - a top-down black-box model trained on the history is not (MAE 13–23);
   - an aggregate structural model is also accurate. So the forecasting advantage is *structure*, not disaggregation.
 
+## Novelty status (checked 2026-12-16)
+
+**How checked.** A web search with 3-vote checks of each claim, run on Sonnet. Full texts were read for Esteban-Pérez et al. and Chen et al. Tan et al. 2023 was read only through an abstract aggregator.
+
+| Claim | Verdict | Closest work and the difference |
+|---|---|---|
+| D3.1: the inflexible net load is identified from metered exchange plus tariff plus weather | **Known in substance**, high confidence | Esteban-Pérez, Bunn & Ghiassi-Farrokhfal ([arXiv 2410.02774](https://arxiv.org/abs/2410.02774), *Energy Econ.*) infer baseload, shiftable and sheddable demand from net load by inverse optimization. Lyu et al. ([arXiv 2510.21136](https://arxiv.org/abs/2510.21136), 2025) split net load into storage-like, PV, TCL and periodic parts using price and weather. Chen, Moghimi Haji & Ardakanian ([arXiv 2105.08122](https://arxiv.org/abs/2105.08122)) disaggregate behind-the-meter PV. Not found in these: identification from a flat-tariff period, or identifiability conditions. |
+| D3.2: battery parameters from responses to dynamic tariffs | **Partially new**, medium confidence (votes 3–0 and 2–1) | Tan, Yan, Xia & Wang (*IEEE TSG* 14(5), 2023) fit a surrogate whose price response matches load. Lyu et al. fit a fleet of virtual batteries to LMP variation. Jiang, Ding, Qin & Zhou (*Appl. Sci.* 16(13):6739, 2026) estimate behind-the-meter storage power under a fixed TOU tariff, taking the battery parameters as known. Not found: identifiability of *physical per-prosumer* parameters from *designed* tariffs. |
+| D3.3, D3.5: robustness of the personal reference to ISO model errors; interior optimal $c$ via normal-cone filtering | **New within the searched scope**, medium–low confidence (votes 2–1, 3–0) | Esteban-Pérez et al. leave embedding the inferred components into pricing to future work. The demand-response mechanism of [arXiv 1611.07098](https://arxiv.org/abs/1611.07098) takes baselines as given. |
+| D3.6: common-mode vs. idiosyncratic errors; disaggregated models matter more as $N$ grows | **New within the searched scope**, low confidence | Nothing found. The search did not target the forecasting literature on aggregate vs. disaggregate errors, so check it before claiming. |
+
+**What a paper could claim.** The identification parts are applications of known inverse optimization, apart from designed tariffs for battery identification. The pricing parts are new: the robustness of personal references, the interior $c$, and the $N$-scaling.
+
+
 ## Open problems (thesis scope)
 
 1. **Exploration:** choose history tariffs to identify batteries fast at low cost (D3.2 as optimal experimental design / a bandit).

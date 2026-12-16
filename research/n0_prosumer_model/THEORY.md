@@ -122,3 +122,16 @@ This is why netting inside a community saves money, and why the aggregator's sta
   - This holds under economic dispatch.
   - It holds under net billing, where the price lies in $[\lambda^s,\lambda^b]$.
 - **Convexity:** midpoint convexity of `position_cost` (Lemma 0(a)) on random pairs of positions.
+
+## 7. Novelty status (checked 2026-12-16)
+
+**Verdict: known in every part.** Present Lemma 0 as a *cited enabling lemma*, not as a contribution. A web search with 3-vote checks, run on Sonnet, found the following.
+- **(a) Convexity by partial minimization.**
+  - Boyd & Vandenberghe §3.2.5 (textbook; not re-fetched).
+  - Mueller, Szabo, Sundström & Lygeros ([arXiv 1705.02815](https://arxiv.org/abs/1705.02815), *IEEE TSG* 2017): linear device constraints give a convex "resource polytope" (after Trangbaek & Bendtsen 2012). Their aggregate cost is a partial minimization of convex per-device costs, and stays piecewise-linear convex when those costs are.
+- **(b) Polyhedrality** follows from the same source and LP duality.
+- **(c) Net billing.**
+  - [arXiv 1708.05889](https://arxiv.org/abs/1708.05889), Thms 2 and 5: the net-metering coalition cost is subadditive, with a nonempty core, iff the buy price is at least the sell price. Their loads are fixed and their prices constant.
+  - Alahmed & Tong, NEM X ([arXiv 2109.09977](https://arxiv.org/abs/2109.09977), *IEEE TSG* 2023) and Engelman Lado et al. ([arXiv 2602.02284](https://arxiv.org/abs/2602.02284), 2026) assume buy ≥ sell to make the prosumer problem convex.
+- **Not found stated:** the packaged multi-device form, "$f$ of the net metered position is convex, so every price-coordination theorem applies". At most this is new presentation.
+- **Refuted (1–2), so do not cite it this way.** Kraning, Chu, Lavaei & Boyd 2014 *does* model convex devices and a cost per power schedule. The claim was refuted on its wording: that paper does not state the composite-prosumer partial minimization.

@@ -14,7 +14,7 @@ On/off appliances make a prosumer's cost non-convex (n0, Section 5). These resul
   - Under a uniform price, identical households herd, with gap $\Theta(LN^2D^2)$. Independent random tie-breaking reduces this to $\Theta(LND^2)$.
   - The lagged-price rounds that keep ISO profit monotone can stop at $\Theta(LND^2)$ (async) or $\Theta(LN^2D^2)$ (sync).
   - So the personal reference buys three things: it needs neither generic costs nor tilts (identical households are fine), it gives $T$ instead of $T^2$, and the best response is unique.
-- **Novelty, checked against the literature** (last section). The counting behind $O(T)$ is classic (Shapley–Folkman). What we did not find elsewhere is the tariff layer: a cost-free, IR implementation with the exact ISO identity. N7.3(b)–(c) and N7.4 are new but narrow. Overall this is a modest contribution.
+- **Novelty, checked against the literature** (last section). The counting behind $O(T)$ is classic (Shapley–Folkman), and near-convexity of aggregated on/off loads is published (Hreinsson et al., TPWRS 2021). What we did not find elsewhere is the tariff layer: a cost-free, IR implementation with the exact ISO identity. N7.3(b)–(c) and N7.4 are new but narrow. Overall this is a modest contribution.
 - **The coordination step needs no private costs** (N7.4). It uses only the households' best responses to linear prices near the hull price. Finding that price model-free, and doing all this round by round, are open.
 - **Experiment** (Numerical check): every inequality, identity and lower bound holds on exact instances.
 
@@ -232,8 +232,16 @@ Starr, Aubin–Ekeland, Bertsekas et al. and Gribik–Hogan–Pope are cited fro
 | N7.4: tie sets from best responses at perturbed prices, then a vertex LP | **Minor, about 50%.** | The ingredients are standard: primal recovery in dual decomposition, and a random linear objective to pick a vertex (Udell–Boyd), as well as perturbation (Vujanic et al.). Running the vertex LP on the operator's side from revealed points we did not find. |
 
 **Not yet ruled out.**
-- Hreinsson (ASU dissertation): a search snippet suggests Shapley–Folkman for aggregated non-convex loads. Read it before claiming N7.2(c)–(d).
+- ~~Hreinsson (ASU dissertation)~~ Checked on 2026-12-16; see the second audit below.
 - Gatsis–Giannakis, CDC 2011: residential demand response with interruptible tasks, where the duality gap vanishes in discrete time (abstract). This shows that Lagrangian pricing for on/off residential loads is known.
+
+**Second audit (2026-12-16).** This was a web search with 3-vote checks, run on Sonnet.
+- **Hreinsson, Scaglione, Alizadeh & Chen**, "New Insights From the Shapley–Folkman Lemma on Dispatchable Demand in Energy Markets", *IEEE Trans. Power Syst.* 36(5):4028–4041, 2021 ([doi 10.1109/TPWRS.2021.3065913](https://doi.org/10.1109/TPWRS.2021.3065913)). This is the journal version of the ASU dissertation. Checked from the abstract and reference list only; the full text is closed and the dissertation PDF now returns 404.
+  - **What it has:** aggregates of convex and non-convex demand-response loads (deferrable appliances, TCLs) are approximately convex in both action set and cost, and strictly convex under mild conditions. It uses this to justify reduced-order convex aggregate models (a polytope and an ellipsoid) passed to the system operator.
+  - **What its abstract and references lack:** prices or tariffs that steer individual households to a Shapley–Folkman point, personal references, bill-neutral charges, IR and private costs.
+  - **Consequence:** near-convexity of the aggregate (N7.2(a)) is **known** in this exact setting, so cite it next to Starr. N7.2(c)–(d) stay **partially new**.
+  - **Risk:** if the full text has a Udell–Boyd-type bound, the bound in N7.2(b) is also known. Read it (e.g. via the Technion library) before submitting.
+- **Liu, Oudjane & Wan**, [arXiv 2011.12604](https://arxiv.org/abs/2011.12604) (vote 2–1): approximate pure Nash equilibria with $\varepsilon=O(1/n^\gamma)$ per player in large non-convex aggregative games, including a demand-side management example. That is a per-player $\varepsilon$, not a total social-cost gap $O(T)$ independent of $N$, and there is no tariff design. Cite as related.
 
 **Open item (i).** Falsone et al. 2019 (decentralized MILP; agents report only their resource use; finite-time feasibility by adaptive tightening) and Vujanic et al. 2016 are the starting points for finding $\hat\lambda$ model-free. Both assume linear costs and hard constraints, not a smooth $G$.
 

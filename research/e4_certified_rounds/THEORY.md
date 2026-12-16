@@ -275,6 +275,17 @@ The SLURM job [slurm/cpr.sbatch](slurm/cpr.sbatch) repeats every rule on seeds 0
   - the single-log impossibility (Proposition CPR.4).
 - **Known:** the proximal subgradient rate itself (FOBOS) and the revealed-preference machinery.
 
+**Second audit (2026-12-16).** This was a web search with 3-vote checks, run on Sonnet. Verdict: **partially new.** It leans new for the profit identity (b) and the certified rounds, with low–medium confidence.
+- **Must cite as the undamped baseline:** Thomas & Tesfatsion, "Braided Cobwebs: Cautionary Tales for Dynamic Pricing in Retail Electric Power Markets", *IEEE Trans. Power Syst.* ([preprint](https://faculty.sites.iastate.edu/tesfatsi/archive/tesfatsi/BraidedCobwebs.ThomasTesfatsion.PreprintIEEETPWRS.pdf); volume and year, believed to be 33(6) 2018, not verified).
+  - Their setting is exactly our lagged-price loop without a proximal term. The utility bids yesterday's load, the wholesale price is $a+2b\cdot$load, households pay $(1+m)$ times it, and demand is linear with slope $d$.
+  - Their Prop. 2: the loop converges iff $b<d/(1+m)$, cycles with period 2 at equality, and diverges otherwise.
+  - So the instability of lagged marginal-cost prices is **known**. Our contribution is the damping that fixes it with guarantees.
+- **Still not found:**
+  - proximal, bill-neutral damping;
+  - the exact Bregman profit identity;
+  - the inequality (c) coupling the welfare gap and profit;
+  - per-round revealed-preference certificates.
+
 ## 6. Open problems
 
 1. **Exploration.** Probing rounds whose effective prices bracket the next candidate would let older logs cut the latest ball (E3, Proposition C3.3), certifying larger steps. Which probes are optimal?

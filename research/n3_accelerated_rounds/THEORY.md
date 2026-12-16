@@ -101,6 +101,7 @@ $$\tfrac c2\lVert q^k-y^k\rVert^2+D_G^k\ \ge\ \tfrac c2\lVert q^{k-1}-y^k\rVert^
 - Proximal price-plus-penalty coordination without IR: Sosnowski et al., arXiv 2609.21435 (TSO–DSO–aggregator; proximal term on the previous position; no rate, no IR); Dalkilic–Eryilmaz–Lin, TCNS 2017 (COUP).
 - Planning procedures: monotone utilities along the path, no rates (Champsaur–Drèze–Henry 1977; Roberts 1979).
 - **Not found:** acceleration with per-round IR, or the profit identity N3.1(b). Searches covered momentum/Nesterov pricing, accelerated dual decomposition with IR, and accelerated tâtonnement; the Fisher-market acceleration of Chen–Jiang–So (arXiv 2510.07759) makes no IR claim.
+- **Second audit (2026-12-16; cheaper model).** No closer prior art surfaced. None of the 20 verified claims concerned N3. The verdict stays **partially new**: the acceleration is known, while the bill-neutral charge with extrapolated references and the IR-versus-ISO-profit trade-off were not found. Confidence is low, because this rests on not finding anything. Still open: a targeted search for accelerated tâtonnement or planning procedures with participation constraints.
 
 ## Numerical check
 

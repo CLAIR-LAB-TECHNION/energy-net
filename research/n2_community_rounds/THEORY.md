@@ -98,6 +98,14 @@ $$W(q^{k-1})-W(q^k)=\sum_i\Delta u_i+\sum_C\Delta A_C+\Delta\Pi,$$
 - Also: Chen–Alahmed–Mount–Tong (arXiv 2307.02004; aggregator controls resources); Crowley et al. 2023 (bilevel community pricing); Pu & Garcia (arXiv 1608.08987; iterative, approximate IR).
 - **Not found:** an iterative, model-free community or three-level mechanism with IR and budget safety at every level in every round, and a rate or finite termination.
 
+**Second audit (2026-12-16; cheaper model, 2–3 adversarial votes per claim).** Verdict: **partially new**. Two 2026 papers to add:
+- **Jeon, Tong & Zhao**, arXiv 2607.15570 (about 70% read). A *one-shot* Threshold Pricing Rule: a uniform, time-varying price from the thresholds of the central optimal policy, with myopic households. They prove IR against stand-alone net metering (Prop. 2) and revenue adequacy in every interval (Prop. 3). Same kind of guarantees as ours, but no rounds, no ISO tier and no personal charge. **Must cite.**
+- **Tostado-Véliz, Borghetti, Zaker, Siano & Jurado**, *IJEPES* 178 (2026), doi 10.1016/j.ijepes.2026.111968 (abstract only; full text blocked). Iterative community prices by Benders decomposition, aiming at budget balance and IR.
+  - Unknown: whether these hold in every iteration or only at convergence, and whether there is an ISO tier.
+  - Rejected by the votes (0–3): that members report only dual cuts, i.e. that it is model-free like ours.
+  - Read the full text before claiming per-round IR as new.
+- Still not found: per-round IR and aggregator budget safety in a three-tier proximal scheme, the curvature condition $c_{\text{int}}\ge\lvert C\rvert c_{\text{ISO}}$, finite termination under net billing, or herding inside the community.
+
 ## Numerical check
 
 See `communities.py` and `results/`. Assertions in `test_community_rounds.py`:

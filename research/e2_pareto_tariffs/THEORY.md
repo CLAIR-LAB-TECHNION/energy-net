@@ -382,6 +382,25 @@ Same 8 runs, with every round's price found from bids by FISTA (§3.1). The sear
   - Safeguarded learned penalties exist (He, Yang & Wang 2000; Heaton et al. 2023; adaptive ADMM by Xu et al. 2017; reinforcement-learned penalties by Ichnowski et al. 2021, without guarantees).
   - What is new is only the tariff setting: a learned curvature that keeps individual rationality and ISO protection in every round.
 
+**Second audit (2026-12-16).** This was a web search with 3-vote checks, run on Sonnet. The 2025–26 preprints were read through summarizing fetches, sometimes only in part. Verdict: **partially new, medium confidence.** These papers must be cited:
+
+| Work | What it already has | What it lacks for C2 |
+|---|---|---|
+| Li, Wei, Motoki, Jiang & Zhang, [arXiv 2504.00641](https://arxiv.org/abs/2504.00641) (2025) | Prices updated from aggregate responses converge to the social optimum. Users are black boxes minimizing $f_i(x_i)+p_i^\top x_i$, with nonsmooth costs allowed. | Linear prices (a generalized-gradient flow, not proximal); no bills, IR or ISO profit |
+| Yu, He, Wang, Jones, Dörfler & Cai, [arXiv 2605.26901](https://arxiv.org/abs/2605.26901) (2026; vote 2–1) | A DSO updates a 96-step price vector once a day from aggregate load only | Linear prices; bills protected only by a soft aggregate penalty and an empirical 9.36% saving |
+| Cianchi, Rahimi Baghbadorani, Sanjab & Grammatico, [arXiv 2605.00588](https://arxiv.org/abs/2605.00588) (2026) | A learned Stackelberg tariff with a learned user response | Converges only to a stationary point of a smoothed revenue objective; no proximal term, fixed charge or IR |
+| Nespoli, Salani & Medici, [arXiv 1806.01072](https://arxiv.org/abs/1806.01072) (2018 preprint) | IR for prosumers, enforced by capping multipliers | IR only in expectation, and the cap can break the coupling constraints. The claim that their forward–backward step *is* our proximal bill was **refuted** 1–2: it is an algorithm step, not a posted bill. |
+| Chen, Jiang & So, [arXiv 2510.07759](https://arxiv.org/abs/2510.07759) (WINE 2025) | Nesterov/FISTA acceleration of equilibrium price search on a smoothed Fisher-market dual | No proximal term around the previous allocation |
+
+- **Consequences.**
+  - "Repeated posted prices reach the social optimum with black-box prosumers" is **known** in its linear-price form.
+  - FISTA price search (§6.1) is new only in its application.
+- **Still not found.** No paper closer than COUP (Dalkilic et al.) or Grammatikos et al. turned up. None of the following appeared:
+  - the personal bill $\lambda^\top q+\frac c2\lVert q-q_i^{\text{prev}}\rVert^2+K_i$ with an exactly bill-neutral $K_i$;
+  - IR in every round together with monotone ISO profit;
+  - the proximal-point reading for black-box prosumers;
+  - learning $c$ with these guarantees.
+
 ## 8. Open problems
 
 1. A rate for the inexact rounds. Convergence under summable errors is proven (Propositions C2.4 and C2.5); a rate in terms of the errors is open.
