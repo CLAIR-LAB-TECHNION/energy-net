@@ -100,6 +100,24 @@ With a linear bill ($c_k=0$) the claim is exactly "$-\pi_k$ is an $\epsilon_k$-s
 | Coverage under tariff feedback shift (conjecture N1.1(d)) | **Partially new, and constrained** | Prinster et al., ICML 2024: weighted conformal prediction is valid under any feedback loop if the selection policy (here the ISO's tariff rule) is known. Mahrous & Di Pietro, arXiv 2611.05277 (preprint, abstract read): no finite-sample procedure gives equilibrium coverage and non-trivial sets when the distribution map is $L$-sensitive in total variation with $L\ge1$. For $L<1$, the excess miscoverage is about $1/((1-L)\sqrt n)$. So the conjecture must rest on structure (a fixed rational response rule), not on a generic shift argument. |
 | Rationality audit of RL controllers | **Partially new** | The method is known: Andrews, arXiv 2608.05015 (CCEI as a label-free audit and regularizer for LLMs); Pattanayak & Krishnamurthy, arXiv 2102.04594 (revealed-preference tests of deep CNNs); arXiv 2505.21371 (CCEI/GARP of LLM agents). None audits RL controllers, energy or tariffs, and none computes a money-pump index. |
 
+**Full-text check (2026-12-16).** Each paper below was read to the end.
+- **Lin, Delage & Chan** ([arXiv 2402.01489](https://arxiv.org/abs/2402.01489)).
+  - The score is the largest cosine between the point estimate $\bar\theta$ and any cost parameter that makes the observed decision optimal (their eq. 41). The calibrated set is a spherical cap in *parameter* space.
+  - Coverage (Thm 2) means: the cap contains *some* parameter rationalizing the next decision.
+  - The cap feeds one robust forward decision. It produces no set of responses, uses no Afriat inequalities, and handles new contexts only through the feasible set.
+  - **Partial (conceptual) on N1.1; the gap is confirmed.**
+- **Mahrous & Di Pietro** ([arXiv 2611.05277](https://arxiv.org/abs/2611.05277)).
+  - Thm 3.1: an impossibility for $L\ge1$, worst case over *all* $L$-sensitive maps in total variation.
+  - Thm 3.2: a lower bound of $\tilde\Omega\big(1/((1-L)\sqrt n)\big)$ for $L<1$.
+  - Thm 2.8: transfer, giving coverage $\ge1-\alpha-L\varepsilon$.
+  - No result covers a fixed, structured response rule. So N1.1(d) is not contradicted, but it cannot rest on generic shift arguments.
+- **Krishnamurthy** ([arXiv 2507.04396](https://arxiv.org/abs/2507.04396)).
+  - It has no conformal or finite-sample coverage result.
+  - Its goodness-of-fit indices (Houtman–Maks, Varian/Afriat, minimal cost; Sec. 1.10) are defined for linear budgets only. It has no money-pump index and no audit of RL controllers.
+  - It cites only (not used here) NIAS/NIAC tests of deep classifiers. The **rationality-audit verdict stands.**
+- **Newly flagged, unread:** Hoiles & Krishnamurthy, *IEEE TSG* 2015 (see `../e3_rp_certificate/THEORY.md`).
+
+
 ## Numerical check
 
 See `run.py`, `conformal.py`, `data.py` and `results/`. Controllers:

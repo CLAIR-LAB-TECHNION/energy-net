@@ -243,6 +243,28 @@ Starr, Aubin–Ekeland, Bertsekas et al. and Gribik–Hogan–Pope are cited fro
   - **Risk:** if the full text has a Udell–Boyd-type bound, the bound in N7.2(b) is also known. Read it (e.g. via the Technion library) before submitting.
 - **Liu, Oudjane & Wan**, [arXiv 2011.12604](https://arxiv.org/abs/2011.12604) (vote 2–1): approximate pure Nash equilibria with $\varepsilon=O(1/n^\gamma)$ per player in large non-convex aggregative games, including a demand-side management example. That is a per-player $\varepsilon$, not a total social-cost gap $O(T)$ independent of $N$, and there is no tariff design. Cite as related.
 
+**Full-text check (2026-12-16).**
+- **Liu, Oudjane & Wan**, read to the end.
+  - Every result bounds a per-player *Nash deviation*, $O(n^{-\gamma})$, under Hölder costs (Prop. 2.4, Thm 2.7, Thm 3.3). None bounds a social-cost gap.
+  - Shapley–Folkman is applied in the aggregate space of dimension $q$ ("$x_i\in S_i$ except for at most $q$ values of $i$", Lemma 5.4) to round an equilibrium of the convexified game.
+  - Their EV example has the bill (endogenous average-cost prices) plus a comfort term $\gamma_i\lVert l_i-l_i^{\text{ref}}\rVert^2$ inside each player's own cost. No operator designs a tariff.
+  - **Overlap:** partial on N7.2(a) (the same rounding tool); none on N7.2(b)–(d), N7.3.
+- **Abdelghany, Tindemans, de Weerdt & La Poutré** (*SEGAN* 2020), read to the end.
+  - Tie-breaking by random numbers and a broadcast cutoff, verified (Sec. 2.3).
+  - The deviation bound counts *started devices*: $-D-1\le n_t-n_t^\star\le D$ (Cor. 9), "independent of the total number of devices". It is not a cost bound.
+  - Budget balance holds only "in expectation" (prose). There is no IR theorem.
+  - Thm 4: the cost-optimal allocation is a Nash equilibrium when marginal cost is affine.
+  - **Overlap:** partial on N7.3(a) (herding recognized and fixed by random ties, with no loss formula); none otherwise.
+- **Gatsis & Giannakis** (CDC 2011), read to the end.
+  - The problem has *one* household and exogenous prices, with on/off sets $\{0\}\cup[p_{\min},p_{\max}]$.
+  - Duality gap: zero in continuous time (Prop. 1, proof in an unpublished manuscript); $O(1/N)$ in the number of *time steps* (Prop. 2).
+  - Primal recovery from dual prices is left open: "an issue that requires further research".
+  - **Overlap:** none on our claims. It is a loose antecedent only.
+- **Still unread (blocked):**
+  - **Hreinsson et al.**: the ASU PDF returns an empty response, and TPWRS is paywalled. This remains the main risk for N7.2(b).
+  - **Flath & Gottwalt 2016**: Springer redirects to a login page, and CORE returns 403.
+
+
 **Open item (i).** Falsone et al. 2019 (decentralized MILP; agents report only their resource use; finite-time feasibility by adaptive tightening) and Vujanic et al. 2016 are the starting points for finding $\hat\lambda$ model-free. Both assume linear costs and hard constraints, not a smooth $G$.
 
 **What a paper could claim.** "A cost-free, IR tariff that implements a Shapley–Folkman point with gap $O(LTD^2)$, needing neither generic costs nor uplift. A uniform price needs generic costs, or random personal tilts with a precisely re-solved price, and gives $O(LT^2D^2)$. Profit-safe sticky rounds can stall at $\Theta(N)$." The counting is classic. The claim rests on the tariff layer and the $T$-versus-$T^2$, genericity-free comparison.

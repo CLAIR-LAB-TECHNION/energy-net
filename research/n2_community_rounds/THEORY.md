@@ -106,6 +106,20 @@ $$W(q^{k-1})-W(q^k)=\sum_i\Delta u_i+\sum_C\Delta A_C+\Delta\Pi,$$
   - Read the full text before claiming per-round IR as new.
 - Still not found: per-round IR and aggregator budget safety in a three-tier proximal scheme, the curvature condition $c_{\text{int}}\ge\lvert C\rvert c_{\text{ISO}}$, finite termination under net billing, or herding inside the community.
 
+**Full-text check (2026-12-16).**
+- **Jeon, Tong & Zhao** ([arXiv 2607.15570](https://arxiv.org/abs/2607.15570), v2). Read to the end.
+  - One-shot by design: "The present paper follows a separate line of non-iterative approaches".
+  - Prop. 2 (IR against stand-alone NEM) is stated in expectation but proved path by path. Prop. 3 (revenue adequacy) holds per interval, with a one-sided surplus that is "returned ex post" without a rule.
+  - Thm 2: asymptotic optimality only. "TPR is not optimal" in the net-zero zone.
+  - Ties: no treatment. There is no quadratic term, fixed charge or personal reference.
+  - **Verdict unchanged:** must cite; not a threat to the rounds.
+- **Crowley et al.** ([arXiv 2309.05363](https://arxiv.org/abs/2309.05363)). Read to the end.
+  - One-shot, white-box bilevel.
+  - IR is a daily constraint with slack. Budget balance is exact per day.
+  - Optimistic tie-breaking; no theorems.
+- **Still unread: Tostado-Véliz et al.**, IJEPES 2026. ScienceDirect blocks automated access. It is the only iterative (Benders) competitor, so **do not claim per-round IR as new until it is read.**
+
+
 ## Numerical check
 
 See `communities.py` and `results/`. Assertions in `test_community_rounds.py`:

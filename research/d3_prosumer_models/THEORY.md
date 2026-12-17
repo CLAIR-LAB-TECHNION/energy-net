@@ -207,6 +207,26 @@ All value-capture figures below are vs. the perfect-information planner. Sources
 **What a paper could claim.** The identification parts are applications of known inverse optimization, apart from designed tariffs for battery identification. The pricing parts are new: the robustness of personal references, the interior $c$, and the $N$-scaling.
 
 
+**Full-text check (2026-12-16).**
+- **Lyu et al.** ([arXiv 2510.21136](https://arxiv.org/abs/2510.21136)), read to the end.
+  - The storage-like part is a fleet of *virtual* batteries (power, upper and lower energy bounds; their eq. 21), with the count $N$ as a hyperparameter.
+  - Prices are exogenous ISO-NE LMPs. There are no theorems or identifiability conditions and no flat-tariff argument.
+  - They model one user's meter, but test on a single aggregate.
+  - **D3.1, D3.2: none.**
+- **Khezeli & Bitar**, *Risk-Sensitive Learning and Pricing for Demand Response* ([arXiv 1611.07098](https://arxiv.org/abs/1611.07098)), read through Sec. IV verbatim and the rest in summary.
+  - Baselines are "predetermined", and "make endogenous the calculation of customer baselines is left as a direction for future research" (footnote 2).
+  - Demand is linear and aggregate. **None.**
+- **Jiang, Ding, Qin & Zhou** (*Appl. Sci.* 2026), read through Sec. 2.5 verbatim and the rest in summary.
+  - Capacity, power and efficiency are *inputs*. A fixed TOU tariff enters only through a regularizer, and dynamic pricing is excluded.
+  - **None.**
+- **Still unread (paywalled): Tan, Yan, Xia & Wang**, *IEEE TSG* 14(5):4129–4132, 2023.
+  - Lyu et al. cite it only as a "grid fitting method" for initialization.
+  - It is the closest possible threat to D3.2, so read it before claiming D3.2.
+- **Verdicts:**
+  - D3.1 and D3.2: partially new; D3.2 is pending Tan et al.
+  - D3.3, D3.5 and D3.6: new as far as read.
+
+
 ## Open problems (thesis scope)
 
 1. **Exploration:** choose history tariffs to identify batteries fast at low cost (D3.2 as optimal experimental design / a bandit).

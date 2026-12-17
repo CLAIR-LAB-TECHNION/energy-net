@@ -401,6 +401,17 @@ Same 8 runs, with every round's price found from bids by FISTA (§3.1). The sear
   - the proximal-point reading for black-box prosumers;
   - learning $c$ with these guarantees.
 
+**Full-text check (2026-12-16).** All five 2025–26 papers above (Li et al.; Yu et al.; Cianchi et al.; Chen, Jiang & So; Nespoli et al.) were read to the end in the arXiv HTML.
+- None has a bill with a proximal term around the user's previous usage, a fixed charge tied to past usage, per-round IR, or monotone operator profit.
+  - Li et al. prove asymptotic stability only.
+  - Yu et al. prove almost-sure convergence to stationarity with no rate. Their 9.36% saving is an observation, not a guarantee.
+  - Cianchi et al. learn the follower model with trust-region safeguards, a loose analogue of #9.
+  - Chen, Jiang & So run Nesterov on an entropy-smoothed Fisher dual, with no proximal term around allocations: the same method class as §6.1.
+  - Nespoli et al. bound IR in expectation by capping multipliers, use a past-usage cost share $\alpha_i$, and put a proximal term on the *algorithm* iterate. They give numerical convergence only.
+- **Verdicts unchanged.**
+- Also related: Grammatikos et al. 2026 ([arXiv 2610.18383](https://arxiv.org/abs/2610.18383)) post individualized quadratic prices with a connection fee (see d2).
+
+
 ## 8. Open problems
 
 1. A rate for the inexact rounds. Convergence under summable errors is proven (Propositions C2.4 and C2.5); a rate in terms of the errors is open.

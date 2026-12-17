@@ -271,7 +271,20 @@ Cost bounds for $\theta = 0.25$ are loose: about twice the realized cost.
 | Theorem C3.1: the identified set for a new quadratic tariff is one exact SOCP | **Partially new**, medium confidence | Chambers & Echenique, "Empirical Welfare Economics", *Theor. Econ.* 20 (2025) 911–939 ([arXiv 2108.03277](https://arxiv.org/abs/2108.03277)): revealed preference plus convexity gives "counterfactual choices for a single consumer", with an iff (sharp) result, but for welfare and efficiency. Deb, Kitamura, Quah & Stoye, *REStud* 90(2) 2023 ([pdf](https://kitamura.sites.yale.edu/sites/default/files/files/DKQS.pdf)): rationalization by $U(x,-p\cdot x)$, which includes quasi-linear utility, and they say it extends to non-linear prices; their object is the welfare ranking of observed price changes. Banzhaf, NBER WP 33225 (2024): counterfactuals from revealed preference by an LP, for discrete alternatives only. Not found: quadratic tariffs, the exact projection as one SOCP, battery data. Cite Chambers–Echenique as the closest antecedent; claim a sharp, tractable specialization, not a new principle. |
 | Proposition C3.4 (aggregated sharp peak and EUE certificate), Proposition C3.3 (local width), safe deployment (#4) | **New as far as found**, low confidence | No source sums identified sets over prosumers, builds a reliability certificate, or bounds the set's diameter. |
 
-**Still to read before claiming novelty.** [arXiv 2507.04396](https://arxiv.org/abs/2507.04396): a verifier vote (1–2) rejected reading it as "not prior art", and its full text could not be parsed.
+**Full-text check (2026-12-16).** Each paper below was read to the end, from text extracted from its PDF.
+- **Krishnamurthy**, *Inverse Reinforcement Learning using Revealed Preferences and Passive Stochastic Optimization* ([arXiv 2507.04396](https://arxiv.org/abs/2507.04396), a monograph).
+  - Its eq. (1.12) is the textbook prediction set: responses at a new *linear* budget that keep the data GARP-consistent.
+  - It claims neither convexity, a computable LP/SOCP form, nor sharpness. Its "confidence intervals around these predictions" are promised but never built.
+  - Thm 1.4 is the Forges–Minelli test for *known* nonlinear budgets, an LP in $(\varphi,\lambda)$.
+  - Missing: quadratic tariffs, aggregation, certificates and conformal methods. **Partial on C3.1 only** (lineage); cite it.
+- **Chambers & Echenique**, *Theor. Econ.* 2025. Its "counterfactual choices for a single consumer" are welfare *rankings*: is $u(x)>u(y)$ for every rationalizing $u$ (Thm 1)? It never builds a set of choices at a given new budget. Budgets are linear; the tools are LP. This is weaker prior art than the audit above said: **lineage only**.
+- **Deb, Kitamura, Quah & Stoye**, *REStud* 2023.
+  - It bounds compensating variation at unposted prices (Sec. 3.3), and its GAPP test extends to non-linear price systems (Sec. 4, Thm 2).
+  - It never computes a set of *demands* at a new price. **Partial on C3.1 only** (lineage).
+- **Verdict:** C3.1 is partially new (a sharp, tractable specialization of a known principle). Proposition C3.4, Proposition C3.3 and #4 are new, *as far as read*.
+- **Newly flagged, unread (paywalled): Hoiles & Krishnamurthy**, "Nonparametric Demand Forecasting and Detection of Energy Aware Consumers", *IEEE TSG* 6(2):695–704, 2015 (doi 10.1109/TSG.2014.2376291).
+  - By its abstract, it uses Afriat-type tests on Ontario time-of-day tariff data and forecasts demand under *unobserved tariffs*. This is the closest possible threat to C3.1.
+  - Read it before claiming anything.
 
 ## 7. Open problems
 

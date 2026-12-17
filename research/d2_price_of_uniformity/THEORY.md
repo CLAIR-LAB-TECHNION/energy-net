@@ -139,4 +139,23 @@
   - **P3 ($N^2/K$ closed form) and P4 (shedding $m(Nr-h)$, $\lceil Nr/h\rceil$ groups): new as far as found**, medium confidence. The nearest works are simulations: Panda, Li & Tindemans ([arXiv 2403.12215](https://arxiv.org/abs/2403.12215)), segmented EV network tariffs; Schimeczek et al., "Avoiding avalanches", *J. Energy Storage* 148 (2026) 120054, storage units that share price expectations, with a behavioural fix rather than a tariff.
   - **P5: partially new**, medium confidence. The negative half has a precedent: in EV charging games, inducing spread-out equilibria needs price discrimination ([arXiv 2210.15035](https://arxiv.org/abs/2210.15035), abstract only). The positive half was not found: the personal-reference quadratic tariff with a revenue-neutral fixed charge, implementing the optimum uniquely for every $c>0$.
   - **Hirth (arXiv 2610.34133)** is already covered above. D2 assumes tariffs posted day-ahead, so prices do not react to the batteries within the day; state this explicitly.
-  - **To read before claiming P3–P5.** Verifiers rejected (0–3 or 1–2) the "not prior art" reading of three sources, so they may overlap more than it seems: [arXiv 2610.18383](https://arxiv.org/abs/2610.18383) (individual DSO prices from OPF multipliers), [MIT CEEPR WP 2024-02](https://ceepr.mit.edu/wp-content/uploads/2024/01/MIT-CEEPR-WP-2024-02.pdf) (distribution tariffs under EV growth), and Crowley et al. on personalized prices.
+  - **Full-text check (2026-12-16).** Each paper below was read to the end.
+    - **Turk, Schittekatte, Dueñas Martínez, Joskow & Schmalensee**, MIT CEEPR WP 2024-02 ([pdf](https://ceepr.mit.edu/wp-content/uploads/2024/01/MIT-CEEPR-WP-2024-02.pdf)). Simulations of 400 homes with EVs (no batteries or PV).
+      - Under TOU and day-ahead LMP tariffs, all EVs charge at full power at the cheapest hour ("snapback"). The new peak exceeds the evening peak from about 15% adoption.
+      - They *consider and reject* staggered TOU windows: "We do not pursue this idea here as it violates the non-discriminatory principle" (Sec. 3.2).
+      - **P1: partial, qualitative evidence only. P3, P4, P5: none.** Cite it as motivation. It also flags the regulatory objection that P4's staggered groups and P5's personal references must answer.
+    - **Grammatikos, Roduit, Sossan & Voirol** ([arXiv 2610.18383](https://arxiv.org/abs/2610.18383), Oct 2026).
+      - Individualized prices for 5 PV+battery prosumers: a linear price plus a quadratic term plus a constant "fee for grid connection" (their Eqs. 22–23). These come from ADMM multipliers of a scenario-based OPF.
+      - The quadratic is added "to avoid multiplicity of solutions", which is our motivation. But it is an ADMM penalty anchored at the central solution in constraint space, not $(c/2)\lVert q-q_i^\star\rVert^2$.
+      - The fee is not revenue-neutral. There is no theorem.
+      - **P5(b): partial, in spirit. Must cite.** Same group as Grammatikos et al. 2025 in e2.
+    - **Crowley, Kazempour & Mitridati** ([arXiv 2309.05363](https://arxiv.org/abs/2309.05363)).
+      - One-shot bilevel MISOCP with prosumer-differentiated *linear* prices. It needs full knowledge of members' parameters.
+      - It uses optimistic tie-breaking ("the community manager cannot guarantee which optimal solutions individual members would choose").
+      - It proves no theorem. **P1/P5: partial, weak.**
+    - **Dokka, Bruno, SenGupta & Anwar** ([arXiv 2210.15035](https://arxiv.org/abs/2210.15035)).
+      - In a binary EV charging game with linear dissatisfaction, a spread-out ("distributed") equilibrium needs the price to equal a *player-specific* slope (Thm 2(a)).
+      - Remark 5: "price discrimination, in other words, personalized pricing is necessary". They also use the word "herding".
+      - It has no battery planner, quadratic reference or loss scaling. **P1 and P5(a): partial, weak; cite.**
+    - **Not read** (no open copy): Mohsenian-Rad et al. 2010.
+    - **Verdict after reading:** P1 is partially new (ties: Lee et al.; herding: qualitative in CEEPR and Dokka et al.). P3 and P4 are new as far as read. P5(a) is partially new. For P5(b), the closest is Grammatikos et al. 2026 (an individualized quadratic plus a fee, no theorem), so P5(b) is new as a theorem, not as a tariff shape.
