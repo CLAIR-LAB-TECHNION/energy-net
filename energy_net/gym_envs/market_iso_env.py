@@ -16,7 +16,11 @@ are several days of one (latent) error regime, so the problem is a POMDP.
 The environment exposes the *robust multi-objective CMDP* interface of
 MPAC (AAAI-2027 draft, Eq. 1) with a vector of constraints:
 
-  info["reward_vector"]  r = (-generation cost, -battery wear)   [scaled]
+  info["reward_vector"]  r = (-ISO cost G(Q),)   [scaled]; G(Q) = expected
+                         generation cost + VoLL * EUE. Battery wear is a
+                         household cost the ISO does not observe, so it is
+                         not in the reward (households are protected by the
+                         share_worse_off constraint).
   info["cost_vector"]    c = (unserved energy, revenue deficit,
                               share of prosumers worse off than under
                               the plain uniform price lambda_hat)
@@ -38,7 +42,7 @@ from energy_net.market import designs, summarize, value_capture
 from energy_net.market.market import Market
 
 COST_NAMES = ("unserved_energy", "revenue_deficit", "share_worse_off")
-REWARD_NAMES = ("generation_cost", "wear_cost")
+REWARD_NAMES = ("iso_cost",)
 OBS_BOUND = 100.0
 
 
@@ -129,7 +133,8 @@ class MarketISOEnv(gym.Env):
                                               self.response_model, ctx.capacity).bills
         metrics = summarize(outcome, reference_bills=reference_bills)
 
-        reward_vector = -np.array([outcome.generation_cost, outcome.wear_cost]) / self.cost_scale
+        iso_cost = outcome.generation_cost + outcome.voll * outcome.eue  # G(Q): observable by the ISO
+        reward_vector = -np.array([iso_cost]) / self.cost_scale
         cost_vector = np.array([metrics["eue"], max(-metrics["iso_surplus"], 0.0) / self.cost_scale,
                                 metrics.get("share_worse_off", 0.0)])
         q = outcome.response.net
