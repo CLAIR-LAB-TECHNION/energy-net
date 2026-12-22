@@ -18,8 +18,8 @@ MPAC (AAAI-2027 draft, Eq. 1) with a vector of constraints:
 
   info["reward_vector"]  r = (-ISO cost G(Q),)   [scaled]; G(Q) = expected
                          generation cost + VoLL * EUE. Battery wear is a
-                         household cost the ISO does not observe, so it is
-                         not in the reward (households are protected by the
+                         prosumer cost the ISO does not observe, so it is
+                         not in the reward (prosumers are protected by the
                          share_worse_off constraint).
   info["cost_vector"]    c = (unserved energy, revenue deficit,
                               share of prosumers worse off than under
