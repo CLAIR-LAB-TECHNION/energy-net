@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from energy_net.gym_envs.prosumer_env import ProsumerEnv
-from tests.golden.fixture import load_fixture
+from tests.golden.fixture import assert_strategy_inputs_match, load_fixture
 from tests.golden.scenarios import (
     SCENARIOS,
     RecordingDataDrivenStrategy,
@@ -94,7 +94,5 @@ def test_prosumer_env_reproduces_legacy_pcs_env(name):
                     assert info[key] == expected, key
 
     if isinstance(strategy, RecordingDataDrivenStrategy):
-        np.testing.assert_array_equal(
-            np.stack(strategy.received), arrays[f"{name}/strategy_inputs"]
-        )
+        assert_strategy_inputs_match(strategy.received, arrays[f"{name}/strategy_inputs"])
     env.close()
