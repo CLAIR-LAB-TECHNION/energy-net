@@ -2,15 +2,15 @@
 
 **Question.** Can a learning ISO choose the curvature $c_k$ of billed-day certified Pareto rounds (proposal Section 5.4, Theorem 6) and beat certified Pareto rounds' (CPR's) fixed rule without ever breaking reliability, during training too?
 
-**Shield.** Each day the ISO certifies every grid curvature $c$ for today's candidate tariff. A curvature is certified when $\mathrm{EUE}(U^k(c)) \le \bar\epsilon$, where:
-- $U^k(c)$ is the certified upper load (kWh per interval). It is built from the revealed-preference sets of all logged days (`research/e3_rp_certificate`) and from the ISO's forecasts of today's net loads and base load.
+**Shield.** Each day the ISO certifies every grid curvature $c$ for today's candidate tariff. A curvature is certified when $\mathrm{EUE}(\bar q^k(c)) \le \bar\epsilon$, where:
+- $\bar q^k(c)$ is the certified upper load (kWh per interval). It is built from the revealed-preference sets of all logged days (`research/e3_rp_certificate`) and from the ISO's forecasts of today's net loads and base load.
 - $\bar\epsilon$ is the reliability limit (kWh per day).
 
 The posted curvature is the smallest certified one at or above the learner's proposal. If nothing is certified, the ISO falls back to the status-quo price under the same fixed-charge rule.
 
 The proof of Theorem 6(c) only uses that the posted tariff is certified. So for **every policy parameter, on every day, including during training**:
 - no prosumer is worse off than under the same day's status quo (6(a));
-- $\mathrm{EUE}(Q^k) \le \max(\bar\epsilon, \mathrm{EUE}^k_{sq}) + \sum_t e_t^+$, where $e$ is the forecast error (kWh per interval) (6(c)).
+- $\mathrm{EUE}(q^k) \le \max(\bar\epsilon, \mathrm{EUE}^k_{sq}) + \sum_t e_t^+$, where $e$ is the forecast error (kWh per interval) (6(c)).
 
 The assumptions are B1–B6, and the prosumers are exact, myopic best responders. Learning prosumers are not covered by 6(c). Monotonicity holds only for a fixed candidate tariff: an extra log can only shrink the identified sets. The certified set $C_k$ itself can grow or shrink from day to day, because the candidate tariff (reference, price, forecasts) changes.
 
@@ -18,7 +18,7 @@ The assumptions are B1–B6, and the prosumers are exact, myopic best responders
 
 | file | content |
 |---|---|
-| `billed_rounds.py` | eq:billed with a moving reference $n_i^k + b_i^{k-1}$ and the status-quo fallback, on identical or drifting days. Every day's record carries the quantities of Theorem 6(a)–(d). It replaces `research/e4_certified_rounds/cpr.py`, which still implements the identical-days version. |
+| `billed_rounds.py` | eq:billed with a moving reference $D_i^k + X_i^{k-1}$ and the status-quo fallback, on identical or drifting days. Every day's record carries the quantities of Theorem 6(a)–(d). It replaces `research/e4_certified_rounds/cpr.py`, which still implements the identical-days version. |
 | `shielded_env.py` | A Gym env with one step per billed day and the action $\log c$. It has the shield switch and the vector-CMDP interface (`reward_vector`, `cost_vector`, `budgets`). |
 | `mpac_adapter.py` | The MPAC interface. **There is no MPAC implementation in this repo or online.** The algorithm is in `background_material/MPAC_AAAI_2027 (5).pdf` (Algorithm 1, Appendix C). Plug in the lab's code with `export MPAC_IMPL=<module>:<Class>`. The required class interface is in the module docstring. |
 | `train.py` | Trains one method (`ppo_lagrangian`, `ppo_shield`, `mpac`, `mpac_shield`) and logs violations *during training*. It then evaluates against CPR, fixed and shielded-fixed curvatures, and a hindsight best fixed curvature, on held-out markets and shifts (base, outage ×1.5, adoption share 0.45, 5% forecast error). |

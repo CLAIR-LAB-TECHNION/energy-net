@@ -12,6 +12,8 @@ Code: [bound.py](bound.py), [test_certified_bound.py](test_certified_bound.py). 
 
 ---
 
+Notation follows the proposal. The common symbols and their code names are listed in [../README.md](../README.md#notation).
+
 ## 1. Why a new baseline
 
 RL papers for grid control usually report a policy's reward next to rule-based control, MPC, or a perfect-foresight "oracle". Three problems:
@@ -30,67 +32,70 @@ A finite-horizon constrained Markov decision process (CMDP).
 | $\mathcal{F}_t$ | information at step $t$: the history $\omega_{0:t}$ | – |
 | $a_t$, $s_t$ | action and controllable state (for example stored energy) | – |
 | $r_t$ | reward (minus cost) at step $t$ | money |
-| $h_t \in \mathbb{R}^m$ | constraint costs at step $t$ (for example unserved energy). No sign is needed. | kWh |
+| $\kappa_t=\kappa(s_t,a_t) \in \mathbb{R}^m$ | constraint costs at step $t$ (for example unserved energy). No sign is needed. | kWh |
 | $d \in \mathbb{R}^m$ | limits on the expected totals | kWh |
 | $\Pi_{\text{NA}}$ | non-anticipative policies: $a_t$ may depend on $\mathcal{F}_t$ and on independent randomization, not on the future | – |
-| $J(\pi) = \mathbb{E}\big[\sum_t r_t\big]$, $\ H(\pi) = \mathbb{E}\big[\sum_t h_t\big]$ | expected reward and expected constraint costs | money; kWh |
-| $J^\star(d) = \sup\{J(\pi): \pi\in\Pi_{\text{NA}},\ H(\pi)\le d\}$ | the best achievable reward at reliability level $d$ | money |
+| $J(\pi) = \mathbb{E}\big[\sum_t r_t\big]$, $\ C(\pi) = \mathbb{E}\big[\sum_t \kappa_t\big]$ | expected reward and expected constraint costs | money; kWh |
+| $J^\star(d) = \sup\{J(\pi): \pi\in\Pi_{\text{NA}},\ C(\pi)\le d\}$ | the best achievable reward at reliability level $d$ | money |
 | $\mu \in \mathbb{R}^m_{\ge0}$ | Lagrange multiplier: price of one unit of each constraint | money per kWh |
 | $z(a,\omega)$ | information penalty. It is *dual feasible* if $\mathbb{E}[z(a^\pi,\omega)] \le 0$ for every $\pi\in\Pi_{\text{NA}}$. | money |
+| $\bar J_d(\mu,z)$, $\bar J(d)$ | the upper bound at one pair $(\mu,z)$; its infimum over all pairs (defined below) | money |
+| $\chi$ | total unserved energy over the horizon (CVaR constraint only) | kWh |
+| $\bar\theta$ | cap on the absolute value of the penalty weights $\theta$ (§4) | money per kWh |
 
 **The bound.**
-$$U(\mu, z; d) = \mu^\top d + \mathbb{E}_\omega\Big[\max_{a_0,\dots,a_{H-1}}\ \sum_t \big(r_t - \mu^\top h_t\big) - z(a,\omega)\Big], \qquad U(d) = \inf_{\mu \ge 0,\ z}\ U(\mu, z; d).$$
+$$\bar J_d(\mu, z) = \mu^\top d + \mathbb{E}_\omega\Big[\max_{a_0,\dots,a_{H-1}}\ \sum_t \big(r_t - \mu^\top \kappa_t\big) - z(a,\omega)\Big], \qquad \bar J(d) = \inf_{\mu \ge 0,\ z}\ \bar J_d(\mu, z).$$
 
 - The inner maximum is the *clairvoyant* problem: one deterministic optimization per scenario, which sees all of $\omega$.
 - For storage and market models it is a linear or quadratic program, for example the planner in [../../energy_net/market/planner.py](../../energy_net/market/planner.py).
 
 ## 3. Results
 
-**Theorem C1.1 (weak duality).** For every dual-feasible $z$, every $\mu\ge0$ and every $\pi \in \Pi_{\text{NA}}$ with $H(\pi) \le d$: $\ J(\pi) \le U(\mu, z; d)$. Hence $J^\star(d) \le U(d)$.
+**Theorem C1.1 (weak duality).** For every dual-feasible $z$, every $\mu\ge0$ and every $\pi \in \Pi_{\text{NA}}$ with $C(\pi) \le d$: $\ J(\pi) \le \bar J_d(\mu, z)$. Hence $J^\star(d) \le \bar J(d)$.
 
 *Proof.*
-1. Feasibility and $\mu \ge 0$ give $J(\pi) \le J(\pi) + \mu^\top\big(d - H(\pi)\big) = \mu^\top d + \mathbb{E}\big[\sum_t (r_t - \mu^\top h_t)\big]$.
-2. Dual feasibility, $\mathbb{E}[z(a^\pi,\omega)] \le 0$, lets us subtract $z$: the right side is at most $\mu^\top d + \mathbb{E}\big[\sum_t (r_t - \mu^\top h_t) - z(a^\pi,\omega)\big]$.
+1. Feasibility and $\mu \ge 0$ give $J(\pi) \le J(\pi) + \mu^\top\big(d - C(\pi)\big) = \mu^\top d + \mathbb{E}\big[\sum_t (r_t - \mu^\top \kappa_t)\big]$.
+2. Dual feasibility, $\mathbb{E}[z(a^\pi,\omega)] \le 0$, lets us subtract $z$: the right side is at most $\mu^\top d + \mathbb{E}\big[\sum_t (r_t - \mu^\top \kappa_t) - z(a^\pi,\omega)\big]$.
 3. In each scenario, the policy's own actions $a^\pi(\omega)$ are one feasible choice for the clairvoyant, so their value is at most the clairvoyant maximum. For a randomized policy, apply this for each fixed draw of its randomization. Take expectations. $\blacksquare$
 
 **Theorem C1.2 (strong duality; composition of known results).** Assume:
 - a finite CMDP (finite states, actions and horizon; randomized policies allowed);
-- feasibility: some $\pi$ has $H(\pi) \le d$.
+- feasibility: some $\pi$ has $C(\pi) \le d$.
 
-Then $J^\star(d) = U(d)$.
+Then $J^\star(d) = \bar J(d)$.
 
 *Proof sketch.*
-1. A finite CMDP is a linear program over occupation measures (Altman 1999, Ch. 3). Linear-programming duality needs only a feasible primal with a finite optimum; both hold here because rewards are bounded. It gives $J^\star(d) = \min_{\mu\ge0}\max_{\pi}\ \mu^\top d + \mathbb{E}\big[\sum_t (r_t - \mu^\top h_t)\big]$, with the minimum attained. Slater's condition (some $\pi$ with $H(\pi) < d$) is not needed, because the program is linear.
+1. A finite CMDP is a linear program over occupation measures (Altman 1999, Ch. 3). Linear-programming duality needs only a feasible primal with a finite optimum; both hold here because rewards are bounded. It gives $J^\star(d) = \min_{\mu\ge0}\max_{\pi}\ \mu^\top d + \mathbb{E}\big[\sum_t (r_t - \mu^\top \kappa_t)\big]$, with the minimum attained. Slater's condition (some $\pi$ with $C(\pi) < d$) is not needed, because the program is linear.
 2. For each fixed $\mu$, the inner maximum is an unconstrained MDP. Its information relaxation with the ideal penalty $z^\star = \sum_t \big(V^\mu_{t+1}(s_{t+1}) - \mathbb{E}[V^\mu_{t+1}(s_{t+1}) \mid \mathcal{F}_t, a_t]\big)$ is exact (Brown, Smith & Sun 2010, Thm 2.3). Here $V^\mu$ is the optimal value function of the Lagrangian MDP. $\blacksquare$
 
-**Proposition C1.3 (the frontier).** $U(d)$ is concave and non-decreasing in $d$. It bounds the whole reward-versus-reliability frontier $d \mapsto J^\star(d)$ from above. Every multiplier $\mu^\star$ that attains the infimum at $d$ (with some $z$) is a supergradient there:
-$$U(d') \;\le\; U(d) + \mu^{\star\top}(d' - d) \qquad \text{for every } d'.$$
-So where $U$ is differentiable, its slope is that multiplier: the marginal value of relaxing reliability by one kWh.
+**Proposition C1.3 (the frontier).** $\bar J(d)$ is concave and non-decreasing in $d$. It bounds the whole reward-versus-reliability frontier $d \mapsto J^\star(d)$ from above. Every multiplier $\mu^\star$ that attains the infimum at $d$ (with some $z$) is a supergradient there:
+$$\bar J(d') \;\le\; \bar J(d) + \mu^{\star\top}(d' - d) \qquad \text{for every } d'.$$
+So where $\bar J$ is differentiable, its slope is that multiplier: the marginal value of relaxing reliability by one kWh.
 
-*Proof.* Write $U(\mu, z; d) = \mu^\top d + \phi(\mu, z)$, where $\phi$ does not depend on $d$. So $U(\cdot)$ is an infimum of functions that are affine in $d$ with non-negative slopes $\mu$: concave and non-decreasing. If $(\mu^\star, z^\star)$ attains the infimum at $d$, then for every $d'$, $U(d') \le \mu^{\star\top}d' + \phi(\mu^\star, z^\star) = U(d) + \mu^{\star\top}(d' - d)$. $\blacksquare$
+*Proof.* Write $\bar J_d(\mu, z) = \mu^\top d + \phi(\mu, z)$, where $\phi$ does not depend on $d$. So $\bar J(\cdot)$ is an infimum of functions that are affine in $d$ with non-negative slopes $\mu$: concave and non-decreasing. If $(\mu^\star, z^\star)$ attains the infimum at $d$, then for every $d'$, $\bar J(d') \le \mu^{\star\top}d' + \phi(\mu^\star, z^\star) = \bar J(d) + \mu^{\star\top}(d' - d)$. $\blacksquare$
 
 **Proposition C1.4 (certified gap of one policy, estimated path by path).** Fix $\pi \in \Pi_{\text{NA}}$, $\mu \ge 0$ and a dual-feasible $z$ with $\mathbb{E}[z(a^\pi, \omega)] = 0$ (true for the penalties of §4). Define, path by path,
-$$\Delta^\pi_\mu(\omega) = \max_a\Big[\sum_t (r_t - \mu^\top h_t) - z(a,\omega)\Big] - \Big[\sum_t \big(r^\pi_t - \mu^\top h^\pi_t\big) - z(a^\pi, \omega)\Big].$$
+$$\Delta^\pi_\mu(\omega) = \max_a\Big[\sum_t (r_t - \mu^\top \kappa_t) - z(a,\omega)\Big] - \Big[\sum_t \big(r^\pi_t - \mu^\top \kappa^\pi_t\big) - z(a^\pi, \omega)\Big].$$
 Then:
 - $\Delta^\pi_\mu(\omega) \ge 0$ on every path;
-- $J^\star\big(H(\pi)\big) - J(\pi) \le \mathbb{E}\big[\Delta^\pi_\mu\big]$.
+- $J^\star\big(C(\pi)\big) - J(\pi) \le \mathbb{E}\big[\Delta^\pi_\mu\big]$.
 
 *Proof.*
 1. Non-negativity is step 3 of Theorem C1.1, path by path.
-2. Apply Theorem C1.1 at $d = H(\pi)$. Then $\mu^\top d = \mathbb{E}[\mu^\top \sum_t h^\pi_t]$, and $J(\pi) = \mathbb{E}[\sum_t r^\pi_t]$. Subtract, and use $\mathbb{E}[z(a^\pi,\omega)] = 0$. $\blacksquare$
+2. Apply Theorem C1.1 at $d = C(\pi)$. Then $\mu^\top d = \mathbb{E}[\mu^\top \sum_t \kappa^\pi_t]$, and $J(\pi) = \mathbb{E}[\sum_t r^\pi_t]$. Subtract, and use $\mathbb{E}[z(a^\pi,\omega)] = 0$. $\blacksquare$
 
 **Why the path-by-path form matters.** The clairvoyant and the policy face the same scenario, so most of the scenario-to-scenario variation cancels. In the experiment the paired standard errors are 0.005–0.26, against 1.5–1.7 for $J(\pi)$ itself (§6). Note: $\min_\mu \mathbb{E}[\Delta^\pi_\mu]$ certifies the gap at the policy's *own* reliability level, which is the comparison problem 2 of §1 asks for.
 
 **Statistical validity.**
-- Estimate $U$ and $\mathbb{E}[\Delta]$ on *test* scenarios that are independent of anything fitted (penalty weights).
+- Estimate $\bar J(d)$ and $\mathbb{E}[\Delta]$ on *test* scenarios that are independent of anything fitted (penalty weights).
 - Report an upper confidence limit (UCL): mean plus $z_{1-\alpha/n}$ times the standard error, with a Bonferroni correction over the $n$ multipliers and bounds whose minimum is reported. Here $z_{1-\alpha/n}$ is the standard normal quantile.
 - **Approximation.** Each UCL rests on the central limit theorem, so the minimum of the UCLs is a one-sided $1-\alpha$ bound only *asymptotically* (many test paths). An exact finite-sample version would replace the normal quantile by a concentration inequality for bounded rewards (Hoeffding or empirical Bernstein); we have not done this.
 
 **Risk constraints.** Both forms below are expectation constraints after a small change, so Theorem C1.1 applies.
 - **Chance constraint**, $\Pr(\text{any load shed during the horizon}) \le \alpha$. Add the flag "load was shed at some step so far" to the state; the constraint is $\mathbb{E}[\text{flag}_H] \le \alpha$.
-- **CVaR constraint** on total unserved energy $X$ (kWh), $\text{CVaR}_\beta(X) \le d$, where $\text{CVaR}_\beta(X) = \min_\eta\ \eta + \frac{1}{1-\beta}\mathbb{E}[(X - \eta)^+]$ (Rockafellar & Uryasev 2000).
+- **CVaR constraint** on total unserved energy $\chi$ (kWh), $\text{CVaR}_\beta(\chi) \le d$, where $\text{CVaR}_\beta(\chi) = \min_\eta\ \eta + \frac{1}{1-\beta}\mathbb{E}[(\chi - \eta)^+]$ (Rockafellar & Uryasev 2000).
   - For a feasible $\pi$, pick its minimizing $\eta_\pi$. Repeating the proof of C1.1 gives
-    $$J(\pi) \le \max_{\eta\in\mathbb{R}}\Big\{\mu(d - \eta) + \mathbb{E}_\omega\Big[\max_a \sum_t r_t - \tfrac{\mu}{1-\beta}(X - \eta)^+ - z\Big]\Big\}.$$
+    $$J(\pi) \le \max_{\eta\in\mathbb{R}}\Big\{\mu(d - \eta) + \mathbb{E}_\omega\Big[\max_a \sum_t r_t - \tfrac{\mu}{1-\beta}(\chi - \eta)^+ - z\Big]\Big\}.$$
   - The maximum over $\eta$ must sit *outside* the expectation, because $\eta_\pi$ is one number per policy, not per scenario. It is a one-dimensional search.
 
 ## 4. Penalties that keep the clairvoyant problem a linear program
@@ -109,22 +114,22 @@ Let $s_t$ be any bounded quantity the policy fixes by step $t$ (stored energy af
 The ideal penalty of C1.2 is not of this form, because the true value function is concave in $s$, not linear. Lags $j > 1$ give the linear family some of the multi-step foresight the clairvoyant exploits (charging hours before an outage).
 
 **Proposition C1.6 (the best linear penalty is one linear program).** Fix features $F_{t,k}$ of the form in Lemma C1.5, multiplying $s_t$, and training scenarios $\omega^1,\dots,\omega^M$. Then
-$$\min_{\lvert\theta\rvert \le \Theta}\ \frac1M\sum_{m}\ \max_{a^m}\Big[R(a^m,\omega^m) - \sum_{t,k}\theta_{t,k} F_{t,k}(\omega^m)\, s^m_t\Big]$$
+$$\min_{\lvert\theta\rvert \le \bar\theta}\ \frac1M\sum_{m}\ \max_{a^m}\Big[R(a^m,\omega^m) - \sum_{t,k}\theta_{t,k} F_{t,k}(\omega^m)\, s^m_t\Big]$$
 equals the joint clairvoyant linear program
-$$\max_{a^1,\dots,a^M}\ \frac1M\sum_m R(a^m,\omega^m) - \Theta\sum_{t,k}\Big\lvert \frac1M\sum_m F_{t,k}(\omega^m)\, s^m_t\Big\rvert .$$
+$$\max_{a^1,\dots,a^M}\ \frac1M\sum_m R(a^m,\omega^m) - \bar\theta\sum_{t,k}\Big\lvert \frac1M\sum_m F_{t,k}(\omega^m)\, s^m_t\Big\rvert .$$
 Here:
 - $R$ is the clairvoyant Lagrangian reward;
-- $\Theta$ (money per kWh) caps the weights;
+- $\bar\theta$ (money per kWh) caps the weights (code: `cap`);
 - the optimal $\theta$ equals minus the dual variables of the rows $\frac1M\sum_m F_{t,k} s^m_t = e^+_{t,k} - e^-_{t,k}$.
 
 Read this way, the best penalty forces the clairvoyant's holdings to be (nearly) *uncorrelated in sample with future surprises*: a relaxed non-anticipativity constraint.
 
 *Proof.*
-1. **Minimax.** The objective is linear in $\theta$ and concave in the actions (a linear program's value). Both sets are compact and convex: the box $\lvert\theta\rvert \le \Theta$, and the actions, because stored energy and power are bounded. Sion's minimax theorem therefore gives $\min_\theta\max_a = \max_a\min_\theta$. The weight cap $\Theta$ is what provides compactness on the $\theta$ side.
-2. **Inner minimum.** For fixed actions, minimizing over the box gives $-\Theta\lvert\cdot\rvert$ for each feature.
+1. **Minimax.** The objective is linear in $\theta$ and concave in the actions (a linear program's value). Both sets are compact and convex: the box $\lvert\theta\rvert \le \bar\theta$, and the actions, because stored energy and power are bounded. Sion's minimax theorem therefore gives $\min_\theta\max_a = \max_a\min_\theta$. The weight cap $\bar\theta$ is what provides compactness on the $\theta$ side.
+2. **Inner minimum.** For fixed actions, minimizing over the box gives $-\bar\theta\lvert\cdot\rvert$ for each feature.
 3. **Weights.** Linear-programming duality identifies $\theta$ with the duals. $\blacksquare$
 
-Weights fitted on training paths are then *fixed* and evaluated on independent test paths, where Lemma C1.5 makes them valid. The in-sample value is optimistic and is not a bound. In the code, `fit_penalty` builds this program and `inner_values` evaluates a fixed penalty. The test `test_certified_bound.py` checks that the in-sample value equals the re-solved penalized value (strong duality).
+Weights fitted on training paths are then *fixed* and evaluated on independent test paths, where Lemma C1.5 makes them valid. The in-sample value is optimistic and is not a bound. In the code, `fit_penalty` builds this program and `inner_values` evaluates a fixed penalty. The code's `kappa` (from `kappa_of`) is the per-step penalty coefficient $\sum_k\theta_{t,k}F_{t,k}$ of $s_t$, not the constraint cost $\kappa_t$ of this note. The test `test_certified_bound.py` checks that the in-sample value equals the re-solved penalized value (strong duality).
 
 ## 5. The storage experiment
 
@@ -132,19 +137,20 @@ Weights fitted on training paths are then *fixed* and evaluated on independent t
 
 | Symbol | Meaning | Value |
 |---|---|---|
-| $D_t = \bar D_t + \varepsilon_t$ | demand: an evening-peaked profile $\bar D_t$ (52–86 kWh per step) plus an AR(1) error | kWh per step |
+| $\ell_t = \bar\ell_t + \varepsilon_t$ | demand (load): an evening-peaked profile $\bar\ell_t$ (52–86 kWh per step) plus an AR(1) error (code: `demand`, `mean_demand`) | kWh per step |
 | $\rho$, $\sigma$ | AR(1) coefficient and innovation standard deviation | 0.9; 2.5 kWh |
 | $o_t \in \{0,1\}$ | expensive unit forced out ($o_t = 1$), a Markov chain | failure 0.03, repair 0.10 per step |
 | cheap unit | capacity and cost | 70 kWh per step at 0.10 per kWh |
 | expensive unit | capacity and cost, when available | 25 kWh per step at 0.60 per kWh |
 | battery | energy, power, charge and discharge efficiency $\eta$, wear | 40 kWh; 10 kWh per step; 0.95; 0.005 per kWh |
+| $\underline s$ | reserve of the rule policy: stored energy it keeps (its knob) | kWh |
 | $r_t$ | minus (generation cost + wear) after merit-order dispatch, plus 0.10 per kWh stored at the end | money |
-| $h_t$ | unserved energy (load shed) | kWh |
+| $\kappa_t$ | constraint cost: unserved energy (load shed, $\text{shed}_t$) | kWh |
 
 The evening peak exceeds the cheap unit's capacity, so an outage then forces shedding unless the battery has kept energy. Arbitrage (discharge whenever the expensive unit runs) competes with reserve (keep energy in case it fails).
 
 **Policies** (all non-anticipative, simulated on the true continuous model). Every policy keeps the stored energy within $[0, 40]$ kWh by construction. The simulator asserts this at every step: it removes only linear-program round-off (below $10^{-6}$ kWh) and stops with an error on any larger violation. So no policy is silently repaired.
-- **rule**: discharge in a shortage. Otherwise discharge above a reserve $R$ whenever the expensive unit is marginal, and charge when cheap capacity is spare. Knob: $R$.
+- **rule**: discharge in a shortage. Otherwise discharge above a reserve $\underline s$ (stored energy to keep, kWh) whenever the expensive unit is marginal, and charge when cheap capacity is spare. Knob: $\underline s$.
 - **plan**: the day-ahead certainty-equivalent linear program (expected demand, expected availability), executed open loop. Knob: the shed weight.
 - **mpc**: the same program re-solved every step from the current state. Knob: the shed weight.
 - **dp**: backward induction for $\max\mathbb{E}\big[\sum_t r_t - \mu\,\text{shed}_t\big]$ on a discretized model. Stored energy uses a 0.5 kWh grid, the outage state is exact, and the demand error uses a 21-point Tauchen grid. The policy acts on the true continuous model, interpolating the value table in $\varepsilon$, so its value is *achievable*. Knob: $\mu$.
@@ -159,7 +165,7 @@ The evening peak exceeds the cheap unit's capacity, so an outage then forces she
 Full tables: [results/bound_full.md](results/bound_full.md) (400 test paths, 184 s).
 
 **Validity.**
-- $J \le U(\text{EUE})$ for all 13 policies.
+- $J(\pi) \le \bar J(\text{EUE})$ for all 13 policies.
 - Every path-wise gap $\Delta^\pi_\mu(\omega)$ is $\ge -5\times10^{-13}$, i.e. zero up to solver precision. This is the content of Proposition C1.4.
 
 **Certified gap per policy** at its own EUE. Mean (UCL) of $\min_\mu \mathbb{E}[\Delta^\pi_\mu]$, oracle bound; money per day.
@@ -177,7 +183,7 @@ Full tables: [results/bound_full.md](results/bound_full.md) (400 test paths, 184
 | plan (open loop) | $-319.1 \pm 1.7$ | 18.1 | 6.3 (7.0) | 0.26 |
 
 **What the certificate says.**
-1. **The bound is nearly tight here.** At multipliers near the best one ($\mu \in [0.6, 1]$), an achievable policy (dp) is within 0.04–0.10 of $U$. So $J^\star$ is known to that precision at these reliability levels, and the price of foresight there is below 0.1 per day.
+1. **The bound is nearly tight here.** At multipliers near the best one ($\mu \in [0.6, 1]$), an achievable policy (dp) is within 0.04–0.10 of $\bar J(d)$. So $J^\star$ is known to that precision at these reliability levels, and the price of foresight there is below 0.1 per day.
    - At stricter reliability ($\mu = 3, 8$; EUE about 13) the width grows to 0.5–1.5.
    - From these data we cannot tell whether that is foresight value (a looser bound) or suboptimality of the discretized DP.
 2. **Suboptimality is pinned from both sides.**
@@ -188,7 +194,7 @@ Full tables: [results/bound_full.md](results/bound_full.md) (400 test paths, 184
 4. **The paired form is what makes these statements possible.**
    - Rewards have standard errors of 1.5–1.7, so comparing means could not separate MPC from dp (a difference of 1.05).
    - The paired gaps have standard errors of 0.005–0.26.
-   - The unpaired UCL of $U(d)$ itself sits about 4.8 above its estimate ([results/bound_full.md](results/bound_full.md), §2), so it is useful only as an absolute bound.
+   - The unpaired UCL of $\bar J(d)$ itself sits about 4.8 above its estimate ([results/bound_full.md](results/bound_full.md), §2), so it is useful only as an absolute bound.
 
 **The information penalty did not help (negative result).**
 - With lags 1–12 and weights shared over 6-hour blocks, the fitted penalty made the test bound 0.03–0.54 *looser* than the oracle at every multiplier. Its in-sample gains were at most 0.3.
@@ -240,8 +246,8 @@ Full tables: [results/bound_full.md](results/bound_full.md) (400 test paths, 184
 ## 8. Open problems
 
 1. **Penalties from planner duals** for market-scale problems, where a dynamic-programming baseline is impossible and the oracle may be loose.
-2. **A bound on $U - J^\star$** in terms of forecast-error variance (conjecture).
-3. **Run the CVaR and chance-constrained versions** and certify MPAC policies at several risk levels against $U(d)$.
+2. **A bound on $\bar J(d) - J^\star(d)$** in terms of forecast-error variance (conjecture).
+3. **Run the CVaR and chance-constrained versions** and certify MPAC policies at several risk levels against $\bar J(d)$.
 4. **Apply to the ISO's multi-day pricing MDP.** The clairvoyant there is the planner with known capacities.
 
 ## Reproduce

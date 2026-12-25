@@ -6,114 +6,125 @@ The finding: the sets are always valid, but they are informative only for *local
 
 Code: [identified_set.py](identified_set.py) (Afriat systems and second-order cone programs), [certificate.py](certificate.py) (aggregation, certificates, the deployment loop), [test_identified_set.py](test_identified_set.py). Results: [results/certificate_full.md](results/certificate_full.md).
 
+Notation follows the proposal. The common symbols and their code names are listed in [../README.md](../README.md#notation).
+
 ---
 
 ## 1. Setting and notation
 
-A day has $T = 48$ half-hour intervals. Every vector has one entry per interval. One prosumer is described; its index $i$ is dropped where it is not needed.
+A day has $T = 48$ half-hour intervals. Every vector has one entry per interval. One prosumer is described; its index $i$ is dropped where it is not needed, so the rows of the matrices $Q$, $D$ and $X$ are logged days. Capital letters are matrices and lowercase letters are vectors: $Q_k$ is row $k$ of $Q$ (the usage on day $k$), and $q_t$ is entry $t$ of $q$. Without a day index, $Q$, $D$ and $X$ stand for the row of a single day, and $Q_t$ is its entry in interval $t$.
 
 | Symbol | Meaning | Units |
 |---|---|---|
-| $q \in \mathbb{R}^T$ | metered usage (import positive) | kWh per interval |
-| $n \in \mathbb{R}^T$ | net load: consumption minus PV, before any battery action. Estimated by the ISO (for example D3.1). | kWh per interval |
-| $b = q - n$ | device schedule: what the battery adds (charging positive) | kWh per interval |
-| $h(b)$ | private cost of schedule $b$: wear; $+\infty$ if the battery cannot produce it. Convex. Unknown to the ISO. | money |
-| $\text{bill}(q)$ | the posted tariff, a differentiable convex function of usage (assumption (D)) | money |
-| $\pi = \nabla\text{bill}(q)$ | effective marginal price: what the last kWh in each interval costs | money per kWh |
-| $k = 1,\dots,K$ | logged days | – |
-| $(b_k, \pi_k)$ | logged pair: schedule $b_k = q_k - n_k$ and effective price $\pi_k$ on day $k$ | kWh; money per kWh |
-| $\varphi_k$ | auxiliary unknown standing for $h(b_k)$ | money |
-| $c' > 0$, $a' \in \mathbb{R}^T$ | the new tariff in device space: its marginal price at schedule $b$ is $\pi'(b) = a' + c' b$ | money per kWh$^2$; money per kWh |
+| $Q \in \mathbb{R}^T$ | metered usage (import positive) | kWh per interval |
+| $D \in \mathbb{R}^T$ | net load: consumption minus PV, before any battery action. Estimated by the ISO (for example D3.1). | kWh per interval |
+| $X = Q - D$ | device schedule: what the battery adds (charging positive) | kWh per interval |
+| $x \in \mathbb{R}^T$, $y \in \mathbb{R}^T$ | a generic device schedule and a generic usage (arguments of functions and variables of programs) | kWh per interval |
+| $h(x)$ | private cost of schedule $x$: wear; $+\infty$ if the battery cannot produce it. Convex. Unknown to the ISO. | money |
+| $\text{bill}(y)$ | the posted tariff, a differentiable convex function of usage (assumption (D)) | money |
+| $\Lambda = \nabla\text{bill}(Q)$ | effective marginal price: what the last kWh in each interval costs | money per kWh |
+| $k = 1,\dots,M$ | logged days | – |
+| $(X_k, \Lambda_k)$ | logged pair: schedule $X_k = Q_k - D_k$ and effective price $\Lambda_k$ on day $k$ | kWh; money per kWh |
+| $\varphi_k$ | auxiliary unknown standing for $h(X_k)$ | money |
+| $c' > 0$, $a' \in \mathbb{R}^T$ | the new tariff in device space: its marginal price at schedule $x$ is $\Lambda'(x) = a' + c' x$ | money per kWh$^2$; money per kWh |
 | $\epsilon \ge 0$ | slack allowed in the Afriat inequalities: numerical tolerance, or measurement error (§4) | money |
 | $\lVert x\rVert = \sqrt{\textstyle\sum_t x_t^2}$ | size of a vector over the day | units of $x$ |
+| $b \in \mathbb{R}^T$ | inflexible base load | kWh per interval |
+| $D'$, $D_i'$ | net load on the new day (of prosumer $i$) | kWh per interval |
+| $q \in \mathbb{R}^T$, $\bar q \in \mathbb{R}^T$ | aggregate load, and its certified upper bound (Proposition C3.4) | kWh per interval |
+| $K_{s,t}$ | available capacity in scenario $s$, interval $t$ | kWh |
+| $\Xi_k \in \mathbb{R}^T$ | new marginal price at $X_k$ minus the price logged on day $k$ (Proposition C3.2) | money per kWh |
+| $A_k \in \mathbb{R}^T$, $c_k$ | intercept and curvature of the tariff of logged day $k$, so that $\Lambda_k = A_k + c_k X_k$ | money per kWh; money per kWh$^2$ |
+| $S_k$ | sum of the two Afriat slacks between day $k$ and the new point | money |
+| $\mathcal{Q}^{T+2}$ | second-order cone of dimension $T+2$ (a set, not usage) | – |
 
-**Device space.** A personal-reference tariff with buy = sell price $\lambda$, curvature $c$ and reference $\hat q$ has marginal price
-$$\pi(q) = \lambda + c\,(q - \hat q).$$
-In terms of $b$ this is $\pi = a + c\,b$, with $a = \lambda + c\,(n - \hat q)$. So a tariff acts on the device only through the pair $(a, c)$.
-- Flat, time-of-use and dynamic tariffs are the case $c = 0$, where $\pi = \lambda$.
+**Device space.** A personal-reference tariff with buy = sell price $\lambda$, curvature $c$ and reference $\hat Q$ has marginal price
+$$\Lambda(y) = \lambda + c\,(y - \hat Q).$$
+In terms of $x$ this is $\Lambda = a + c\,x$, with $a = \lambda + c\,(D - \hat Q)$. So a tariff acts on the device only through the pair $(a, c)$.
+- Flat, time-of-use and dynamic tariffs are the case $c = 0$, where $\Lambda = \lambda$.
 - In the code, `device_price` computes $a$ and `device_tariff` inverts it.
 
 **Assumptions.**
 
 | Label | Statement |
 |---|---|
-| (S) | The same proper convex $h$ generated every logged day and the new one, and the prosumer best-responds: $b_k \in \arg\min_b\ \text{bill}_k(n_k + b) + h(b)$. In the simulator this holds exactly, because the battery, its initial charge and its end-of-day condition are the same every day. In reality it is an assumption: the device stays the same and only $n$ changes. |
-| (D) | Every logged and new bill is differentiable: buy price = sell price in every interval. Then $\pi_k = \nabla\text{bill}_k(q_k)$ is well defined. With a lower export price the bill has a kink at $q_t = 0$, and Lemma C3.0 would need the whole subdifferential of the bill. |
-| (N) | Exact net loads: the ISO knows $n_k$ and $n'$. §4 replaces this by bounded errors. |
+| (S) | The same proper convex $h$ generated every logged day and the new one, and the prosumer best-responds: $X_k \in \arg\min_x\ \text{bill}_k(D_k + x) + h(x)$. In the simulator this holds exactly, because the battery, its initial charge and its end-of-day condition are the same every day. In reality it is an assumption: the device stays the same and only $D$ changes. |
+| (D) | Every logged and new bill is differentiable: buy price = sell price in every interval. Then $\Lambda_k = \nabla\text{bill}_k(Q_k)$ is well defined. With a lower export price the bill has a kink at $Q_t = 0$, and Lemma C3.0 would need the whole subdifferential of the bill. |
+| (N) | Exact net loads: the ISO knows $D_k$ and $D'$. §4 replaces this by bounded errors. |
 
 Every result below uses (S) and (D); (N) is used until §4.
 
 ## 2. Identified sets
 
 **Lemma C3.0 (rationalization; Afriat 1967; Rockafellar 1970, Thm 24.8).**
-1. Because $\text{bill}_k(n_k + \cdot) + h$ is convex and the bill is differentiable and finite everywhere (D), $b_k$ is optimal on day $k$ if and only if $-\pi_k \in \partial h(b_k)$.
-2. A convex $h$ with these subgradients exists if and only if there are numbers $\varphi_1,\dots,\varphi_K$ with
-   $$\varphi_l \ \ge\ \varphi_k - \pi_k^\top(b_l - b_k) \qquad \text{for all } k, l. \tag{Afriat}$$
-3. One such function is $h(x) = \max_k\big[\varphi_k - \pi_k^\top(x - b_k)\big]$.
+1. Because $\text{bill}_k(D_k + \cdot) + h$ is convex and the bill is differentiable and finite everywhere (D), $X_k$ is optimal on day $k$ if and only if $-\Lambda_k \in \partial h(X_k)$.
+2. A convex $h$ with these subgradients exists if and only if there are numbers $\varphi_1,\dots,\varphi_M$ with
+   $$\varphi_l \ \ge\ \varphi_k - \Lambda_k^\top(X_l - X_k) \qquad \text{for all } k, l. \tag{Afriat}$$
+3. One such function is $h(x) = \max_k\big[\varphi_k - \Lambda_k^\top(x - X_k)\big]$.
 
-The ISO needs only the posted tariff and the meter reading to compute $\pi_k$; no model is involved. If no $\varphi$ exists, the logs *refute* the model "a convex optimizer of its own bill". [identified_set.py](identified_set.py) `afriat_slack` returns the smallest $\epsilon$ that makes (Afriat) feasible.
+The ISO needs only the posted tariff and the meter reading to compute $\Lambda_k$; no model is involved. If no $\varphi$ exists, the logs *refute* the model "a convex optimizer of its own bill". [identified_set.py](identified_set.py) `afriat_slack` returns the smallest $\epsilon$ that makes (Afriat) feasible.
 
 **Definition (identified set).** The responses to the new tariff that some admissible $h$ could produce:
 
-$$\mathcal{R} = \Big\{ b \ :\ \exists\,\varphi_1,\dots,\varphi_K,\varphi \text{ such that (Afriat) holds with slack } \epsilon \text{ for } \{(b_k,\pi_k)\}_{k\le K}\cup\{(b,\ a' + c' b)\} \Big\}.$$
+$$\mathcal{R} = \Big\{ x \ :\ \exists\,\varphi_1,\dots,\varphi_M,\varphi \text{ such that (Afriat) holds with slack } \epsilon \text{ for } \{(X_k,\Lambda_k)\}_{k\le M}\cup\{(x,\ a' + c' x)\} \Big\}.$$
 
 **Theorem C3.1.**
-- **(i) Convex, and exactly computable.** $\mathcal{R}$ is convex. Each range $\big[\min_{b\in\mathcal{R}} b_t,\ \max_{b\in\mathcal{R}} b_t\big]$ is a second-order cone program with $T + K + 2$ variables.
-- **(ii) Sharp** (for $\epsilon = 0$). $b \in \mathcal{R}$ if and only if some convex $h$ explains every logged day and makes $b$ the response to the new tariff. That response is unique, because $c' > 0$.
-- **(iii) Aggregates.** Prosumers have separate device costs. So the set of possible aggregate loads is the Minkowski sum $B + \sum_i (n_i' + \mathcal{R}_i)$, where $B$ is the base load and $n_i'$ the new day's net load. Its largest value in interval $t$ is $B_t + \sum_i \big(n'_{i,t} + \max_{b\in\mathcal{R}_i} b_t\big)$: $N$ independent programs per interval.
+- **(i) Convex, and exactly computable.** $\mathcal{R}$ is convex. Each range $\big[\min_{x\in\mathcal{R}} x_t,\ \max_{x\in\mathcal{R}} x_t\big]$ is a second-order cone program with $T + M + 2$ variables.
+- **(ii) Sharp** (for $\epsilon = 0$). $x \in \mathcal{R}$ if and only if some convex $h$ explains every logged day and makes $x$ the response to the new tariff. That response is unique, because $c' > 0$.
+- **(iii) Aggregates.** Prosumers have separate device costs. So the set of possible aggregate loads is the Minkowski sum $b + \sum_i (D_i' + \mathcal{R}_i)$, where $b$ is the base load and $D_i'$ the new day's net load. Its largest value in interval $t$ is $b_t + \sum_i \big(D'_{i,t} + \max_{x\in\mathcal{R}_i} x_t\big)$: $N$ independent programs per interval.
 
 *Proof.*
 1. **(i) Inequalities among logged pairs** involve only the $\varphi$'s.
-2. **(i) The new point supported by a logged pair**, $\varphi \ge \varphi_k - \pi_k^\top(b - b_k) - \epsilon$, is linear in $(b,\varphi,\varphi_k)$.
+2. **(i) The new point supported by a logged pair**, $\varphi \ge \varphi_k - \Lambda_k^\top(x - X_k) - \epsilon$, is linear in $(x,\varphi,\varphi_k)$.
 3. **(i) A logged pair supported by the new point** reads
-   $$\varphi_k \ge \varphi - (a' + c' b)^\top (b_k - b) - \epsilon \iff \varphi_k - \varphi + a'^\top(b_k - b) + c'\, b^\top b_k + \epsilon \ \ge\ c'\lVert b\rVert^2 .$$
-   This is a convex quadratic $c'\lVert b\rVert^2$ bounded by an affine function, so it defines a convex set.
-4. **(i) Making it a cone program.** Introduce $w$ with $w \ge \lVert b\rVert^2$. This is the second-order cone constraint $(w+1,\ 2b,\ w-1) \in \mathcal{Q}^{T+2}$. Replace $c'\lVert b\rVert^2$ by $c' w$. The replacement is exact: a smaller $w$ only loosens the constraint, and $w = \lVert b\rVert^2$ is allowed. $\mathcal{R}$ is the projection of this convex set onto $b$, so it is convex.
-5. **(ii) "If".** Given a feasible point, define $h(x) = \max_j[\varphi_j - \pi_j^\top(x - b_j)]$ over all $K + 1$ pairs. By (Afriat), $h(b_j) = \varphi_j$ and $-\pi_j \in \partial h(b_j)$ for every $j$. So every logged $b_k$ is optimal on its day, and $b$ is optimal under the new tariff (Lemma C3.0, part 1). Optimality is unique because the new problem is $c'$-strongly convex.
-6. **(ii) "Only if".** Take $\varphi_j = h(b_j)$ and use the subgradient inequality.
+   $$\varphi_k \ge \varphi - (a' + c' x)^\top (X_k - x) - \epsilon \iff \varphi_k - \varphi + a'^\top(X_k - x) + c'\, x^\top X_k + \epsilon \ \ge\ c'\lVert x\rVert^2 .$$
+   This is a convex quadratic $c'\lVert x\rVert^2$ bounded by an affine function, so it defines a convex set.
+4. **(i) Making it a cone program.** Introduce $w$ with $w \ge \lVert x\rVert^2$. This is the second-order cone constraint $(w+1,\ 2x,\ w-1) \in \mathcal{Q}^{T+2}$. Replace $c'\lVert x\rVert^2$ by $c' w$. The replacement is exact: a smaller $w$ only loosens the constraint, and $w = \lVert x\rVert^2$ is allowed. $\mathcal{R}$ is the projection of this convex set onto $x$, so it is convex.
+5. **(ii) "If".** Given a feasible point, define $h(x) = \max_j[\varphi_j - \Lambda_j^\top(x - X_j)]$ over all $M + 1$ pairs. By (Afriat), $h(X_j) = \varphi_j$ and $-\Lambda_j \in \partial h(X_j)$ for every $j$. So every logged $X_k$ is optimal on its day, and $x$ is optimal under the new tariff (Lemma C3.0, part 1). Optimality is unique because the new problem is $c'$-strongly convex.
+6. **(ii) "Only if".** Take $\varphi_j = h(X_j)$ and use the subgradient inequality.
 7. **(iii)** The prosumers' constraints involve disjoint variables, so the joint set is a product and its image under the sum is a Minkowski sum. A linear objective separates across prosumers. $\blacksquare$
 
 **Proposition C3.2 (monotonicity balls: a cheap outer bound).** For each logged $k$ let
-$$u_k = a' + c' b_k - \pi_k \qquad \text{(money per kWh)}.$$
-This is how much the new marginal price at $b_k$ differs from the price logged on day $k$. Let $S_k$ (money) be the sum of the slacks of the two Afriat rows between pair $k$ and the new point: $S_k = 2\epsilon$ here, larger with the noisy slacks of §4. Then
-$$\mathcal{R} \subseteq \bigcap_{k}\ \mathcal{B}\!\left(b_k - \frac{u_k}{2c'},\ \sqrt{\frac{\lVert u_k\rVert^2}{4c'^2} + \frac{S_k}{c'}}\right),$$
+$$\Xi_k = a' + c' X_k - \Lambda_k \qquad \text{(money per kWh)}.$$
+This is how much the new marginal price at $X_k$ differs from the price logged on day $k$. Let $S_k$ (money) be the sum of the slacks of the two Afriat rows between pair $k$ and the new point: $S_k = 2\epsilon$ here, larger with the noisy slacks of §4. Then
+$$\mathcal{R} \subseteq \bigcap_{k}\ \mathcal{B}\!\left(X_k - \frac{\Xi_k}{2c'},\ \sqrt{\frac{\lVert \Xi_k\rVert^2}{4c'^2} + \frac{S_k}{c'}}\right),$$
 where $\mathcal{B}(x, r)$ is the ball with centre $x$ and radius $r$ (kWh).
 
 *Proof.*
-1. Add the two Afriat inequalities between pair $k$ and the new point. The $\varphi$'s cancel, leaving monotonicity: $(a' + c' b - \pi_k)^\top(b - b_k) \le S_k$.
-2. Write $a' + c'b - \pi_k = u_k + c'(b - b_k)$. Then $c'\lVert b - b_k\rVert^2 + u_k^\top(b - b_k) \le S_k$.
+1. Add the two Afriat inequalities between pair $k$ and the new point. The $\varphi$'s cancel, leaving monotonicity: $(a' + c' x - \Lambda_k)^\top(x - X_k) \le S_k$.
+2. Write $a' + c'x - \Lambda_k = \Xi_k + c'(x - X_k)$. Then $c'\lVert x - X_k\rVert^2 + \Xi_k^\top(x - X_k) \le S_k$.
 3. Complete the square. $\blacksquare$
 
 The code uses the box around this intersection in two ways: as a fallback when the cone solver fails, and to clip solver output, so that reported ranges are never narrower than what is certified.
 
-**Proposition C3.3 (why local is tight and global is loose).** Suppose the new tariff is a logged one: $(a', c') = (a_k, c_k)$ with $c_k > 0$. Then $u_k = 0$, and $\mathcal{R}$ lies in a ball of radius $\sqrt{2\epsilon/c'}$ around $b_k$. With $\epsilon = 0$ it is the single point $\{b_k\}$. More generally, if $c' = c_k$, then
-$$\operatorname{diam}\mathcal{R} \ \le\ \sqrt{\frac{\lVert a' - a_k\rVert^2}{c'^2} + \frac{8\epsilon}{c'}}.$$
-The certified width grows at most linearly with the size of the price step $\lVert a' - a_k\rVert / c'$.
+**Proposition C3.3 (why local is tight and global is loose).** Suppose the new tariff is a logged one: $(a', c') = (A_k, c_k)$ with $c_k > 0$. Then $\Xi_k = 0$, and $\mathcal{R}$ lies in a ball of radius $\sqrt{2\epsilon/c'}$ around $X_k$. With $\epsilon = 0$ it is the single point $\{X_k\}$. More generally, if $c' = c_k$, then
+$$\operatorname{diam}\mathcal{R} \ \le\ \sqrt{\frac{\lVert a' - A_k\rVert^2}{c'^2} + \frac{8\epsilon}{c'}}.$$
+The certified width grows at most linearly with the size of the price step $\lVert a' - A_k\rVert / c'$.
 
-*Proof.* With $c' = c_k$ and $\pi_k = a_k + c_k b_k$, we get $u_k = a' - a_k$. The diameter is at most twice the radius in Proposition C3.2. $\blacksquare$
+*Proof.* With $c' = c_k$ and $\Lambda_k = A_k + c_k X_k$, we get $\Xi_k = a' - A_k$. The diameter is at most twice the radius in Proposition C3.2. $\blacksquare$
 
 **Consequence.**
-- A tariff far from all logged ones has $\lVert u_k\rVert / c'$ large for every $k$. Then only the other constraints (convexity across all pairs, and the structure below) limit the set.
+- A tariff far from all logged ones has $\lVert \Xi_k\rVert / c'$ large for every $k$. Then only the other constraints (convexity across all pairs, and the structure below) limit the set.
 - Logs under flat and time-of-use tariffs ($c_k = 0$) give flat marginal prices. Those are far from any personal-reference tariff with $c' > 0$.
 
 **Optional device structure (B).** These are *assumptions*, not revealed preference. They are used in the rows labelled "RP + storage".
-- **Nameplate power ratings.** The ISO knows each battery's charge and discharge ratings $r^c, r^d$ (kWh per interval), for example from the device registration. Since $b_t = (\text{charge}_t) - (\text{discharge}_t)$ with both terms non-negative and within their ratings, $-r^d \le b_t \le r^c$.
+- **Nameplate power ratings.** The ISO knows each battery's charge and discharge ratings $r^c, r^d$ (kWh per interval), for example from the device registration. Since $x_t = (\text{charge}_t) - (\text{discharge}_t)$ with both terms non-negative and within their ratings, $-r^d \le x_t \le r^c$.
 - **End-of-day charge.** The battery ends the day with at least its initial charge, and its round-trip efficiency is at most one ($\eta_c\eta_d \le 1$).
-  - Then $\sum_t b_t \ge 0$: no energy is created over the day.
+  - Then $\sum_t x_t \ge 0$: no energy is created over the day.
   - *Proof.* The stored energy changes by $\sum_t(\eta_c\,\text{charge}_t - \text{discharge}_t/\eta_d) \ge 0$. So $\sum_t \text{charge}_t \ge \sum_t\text{discharge}_t/(\eta_c\eta_d) \ge \sum_t \text{discharge}_t$.
 
 Both restrictions are linear, so (i)–(iii) still hold, with sharpness relative to the restricted class.
 
-An earlier version bounded the power by the largest $\lvert b_{k,t}\rvert$ seen in the logs. That is valid only if the logs happened to reach the rating, so it was replaced by the nameplate ratings.
+An earlier version bounded the power by the largest $\lvert X_{k,t}\rvert$ seen in the logs. That is valid only if the logs happened to reach the rating, so it was replaced by the nameplate ratings.
 
-**Proposition C3.4 (certificates).** Let $U_t = B_t + \sum_i \big(n'_{i,t} + \max_{b\in\mathcal{R}_i} b_t\big)$ be the certified per-interval upper load. For a capacity scenario $s$, let $\text{cap}_{s,t}$ be the available capacity in interval $t$ (kWh). Then for every aggregate $Q$ in the identified aggregate set:
-- **peak (sharp):** $\max_t Q_t \le \max_t U_t$, and some aggregate in the set attains it;
-- **unserved energy:** $\text{EUE}(Q) = \operatorname{mean}_s \sum_t (Q_t - \text{cap}_{s,t})^+ \le \text{EUE}(U)$, the expected unserved energy under the ISO's capacity scenarios;
-- **cost:** $G(Q) \le G(U)$, where $G$ is the expected dispatch cost including VoLL.
+**Proposition C3.4 (certificates).** Let $\bar q_t = b_t + \sum_i \big(D'_{i,t} + \max_{x\in\mathcal{R}_i} x_t\big)$ be the certified per-interval upper load. For a capacity scenario $s$, let $K_{s,t}$ be the available capacity in interval $t$ (kWh). Then for every aggregate $q$ in the identified aggregate set:
+- **peak (sharp):** $\max_t q_t \le \max_t \bar q_t$, and some aggregate in the set attains it;
+- **unserved energy:** $\text{EUE}(q) = \operatorname{mean}_s \sum_t (q_t - K_{s,t})^+ \le \text{EUE}(\bar q)$, the expected unserved energy under the ISO's capacity scenarios;
+- **cost:** $G(q) \le G(\bar q)$, where $G$ is the expected dispatch cost including VoLL.
 
 *Proof.*
-1. $Q \le U$ in every interval.
-2. **Peak.** For the interval $t^\star$ where $U$ is largest, the maximizers of $b_{t^\star}$ over each $\mathcal{R}_i$ form one aggregate in the set, by Theorem C3.1(iii). It attains $U_{t^\star}$.
+1. $q \le \bar q$ in every interval.
+2. **Peak.** For the interval $t^\star$ where $\bar q$ is largest, the maximizers of $x_{t^\star}$ over each $\mathcal{R}_i$ form one aggregate in the set, by Theorem C3.1(iii). It attains $\bar q_{t^\star}$.
 3. **EUE and cost.** Both functions are non-decreasing in every interval's load. More demand never lowers shedding, and never lowers the cost when all unit costs and VoLL are non-negative. $\blacksquare$
 
 **Which bounds are sharp.**
@@ -124,7 +135,7 @@ An earlier version bounded the power by the largest $\lvert b_{k,t}\rvert$ seen 
 ## 3. Safe deployment (#4)
 
 **Rule.** Keep a menu of candidate tariffs and the logged history $\mathcal{D}$. Set the reliability limit $\bar\epsilon$ (kWh per day). In the experiment it is the EUE the day would have *without any battery action*, i.e. "certified no worse than no flexibility".
-- A tariff is *certified* if $\text{EUE}(U) \le \bar\epsilon$.
+- A tariff is *certified* if $\text{EUE}(\bar q) \le \bar\epsilon$.
 - Each day, post a certified tariff, or the status quo if none is certified.
 - Add the day's (schedule, price) pair to $\mathcal{D}$.
 
@@ -132,12 +143,12 @@ An earlier version bounded the power by the largest $\lvert b_{k,t}\rvert$ seen 
 - **(a) Safety from day one.** Every posted tariff meets the limit on the day it is posted: its expected unserved energy under the ISO's capacity scenarios is at most $\bar\epsilon$. There is no unsafe learning phase. The guarantee is about this expectation, not about the outages that actually occur.
 - **(b) More data never hurts.** For a fixed day context (net loads, base load, capacity scenarios) and a fixed candidate:
   - every $\mathcal{R}_i$ shrinks as $\mathcal{D}$ grows;
-  - so $\text{EUE}(U)$ and $G(U)$ do not increase;
+  - so $\text{EUE}(\bar q)$ and $G(\bar q)$ do not increase;
   - so the certified part of a fixed menu can only grow.
 
 *Proof.*
 1. **(a)** By Theorem C3.1(ii), the true device cost is one of the admissible ones, so each true response lies in its $\mathcal{R}_i$. Then Proposition C3.4 applies.
-2. **(b)** Adding a logged pair adds constraints to the system that defines $\mathcal{R}_i$ (the existing $\varphi$'s keep their constraints), so $\mathcal{R}_i$ can only shrink. The per-interval maxima, and hence $U$, do not increase. The bounds are non-decreasing in $U$. $\blacksquare$
+2. **(b)** Adding a logged pair adds constraints to the system that defines $\mathcal{R}_i$ (the existing $\varphi$'s keep their constraints), so $\mathcal{R}_i$ can only shrink. The per-interval maxima, and hence $\bar q$, do not increase. The bounds are non-decreasing in $\bar q$. $\blacksquare$
 
 **The pessimism trap (observed).** Rule "post the certified tariff with the lowest cost bound":
 - By Proposition C3.3, the tariff the prosumers just saw has a near-zero-width set, so its cost bound is almost exact.
@@ -148,7 +159,7 @@ Rule "take the largest certified step toward the target design" makes progress (
 
 ## 4. Noisy net loads
 
-In reality $n_k$ is estimated, so the logged schedules $\hat b_k = q_k - \hat n_k$ contain errors. The pairs are then usually not exactly rationalizable. The effective prices $\pi_k$ need only the posted tariff and the meter, so they are exact.
+In reality $D_k$ is estimated, so the logged schedules $\hat X_k = Q_k - \hat D_k$ contain errors. The pairs are then usually not exactly rationalizable. The effective prices $\Lambda_k$ need only the posted tariff and the meter, so they are exact.
 
 **Two ways to handle the errors.**
 - **Minimal slack (unsound).** Use the smallest slack that makes the logs rationalizable. This makes the set non-empty but **does not guarantee containment**: an earlier run contained the true response for only 83–88% of prosumers.
@@ -156,33 +167,35 @@ In reality $n_k$ is estimated, so the logged schedules $\hat b_k = q_k - \hat n_
 
 | Symbol | Meaning | Units |
 |---|---|---|
-| $\delta$ | bound on every net-load error: $\lvert\hat n_{k,t} - n_{k,t}\rvert \le \delta$ on logged days and $\lvert\hat n'_t - n'_t\rvert \le \delta$ on the new day | kWh per interval |
-| $\tilde b = q - \hat n'$ | the new schedule as the ISO computes it; the true one is $b = q - n'$ | kWh per interval |
-| $\lambda'$, $c'$, $\hat q'$ | the new tariff in usage space: marginal price $\pi'(q) = \lambda' + c'(q - \hat q')$ | money per kWh; money per kWh$^2$; kWh |
-| $\hat a' = \lambda' + c'(\hat n' - \hat q')$ | its device-space intercept with the estimated net load, so that $\pi'(q) = \hat a' + c'\tilde b$ | money per kWh |
+| $E_k = \hat D_k - D_k$, $E' = \hat D' - D'$ | net-load errors on logged day $k$ and on the new day | kWh per interval |
+| $\tilde x$ | a generic value of $\tilde X$ (the variable of the programs) | kWh per interval |
+| $\delta$ | bound on every net-load error: $\lvert\hat D_{k,t} - D_{k,t}\rvert \le \delta$ on logged days and $\lvert\hat D'_t - D'_t\rvert \le \delta$ on the new day | kWh per interval |
+| $\tilde X = Q - \hat D'$ | the new schedule as the ISO computes it; the true one is $X = Q - D'$ | kWh per interval |
+| $\lambda'$, $c'$, $\hat Q'$ | the new tariff in usage space: marginal price $\Lambda'(y) = \lambda' + c'(y - \hat Q')$ | money per kWh; money per kWh$^2$; kWh |
+| $\hat a' = \lambda' + c'(\hat D' - \hat Q')$ | its device-space intercept with the estimated net load, so that $\Lambda'(Q) = \hat a' + c'\tilde X$ | money per kWh |
 | $r^c$, $r^d$; $r = \max(r^c, r^d)$ | nameplate ratings of (B) | kWh per interval |
-| $\bar P = \lVert\lambda' - c'\hat q'\rVert_1 + c'\sum_t\big(\lvert\hat n'_t\rvert + r + \delta\big)$ | a bound on $\lVert\pi'(q)\rVert_1$ over every response the battery can produce | money per kWh |
+| $\bar p = \lVert\lambda' - c'\hat Q'\rVert_1 + c'\sum_t\big(\lvert\hat D'_t\rvert + r + \delta\big)$ | a bound on $\lVert\Lambda'(Q)\rVert_1$ over every response the battery can produce | money per kWh |
 | $\lVert x\rVert_1 = \sum_t\lvert x_t\rvert$, $\lVert x\rVert_\infty = \max_t\lvert x_t\rvert$ | 1-norm and max-norm | units of $x$ |
 
-**Proposition C3.5 (sound sets under bounded net-load errors).** Assume (S), (D) and (B), and that every net-load estimate, logged and new, is within $\delta$ of the truth. Build the identified set for $\tilde b$ from the estimated pairs $(\hat b_k, \pi_k)$ and the new marginal price $\hat a' + c'\tilde b$, with these per-row slacks:
-- every row supported by logged day $k$ (towards another logged day or the new point): $2\delta\lVert\pi_k\rVert_1$;
-- every row supported by the new point: $2\delta\bar P$;
-- the structure of (B) widened by $\delta$: $-r^d - \delta \le \tilde b_t \le r^c + \delta$ and $\sum_t\tilde b_t \ge -T\delta$.
+**Proposition C3.5 (sound sets under bounded net-load errors).** Assume (S), (D) and (B), and that every net-load estimate, logged and new, is within $\delta$ of the truth. Build the identified set for $\tilde X$ from the estimated pairs $(\hat X_k, \Lambda_k)$ and the new marginal price $\hat a' + c'\tilde x$ at a candidate schedule $\tilde x$, with these per-row slacks:
+- every row supported by logged day $k$ (towards another logged day or the new point): $2\delta\lVert\Lambda_k\rVert_1$;
+- every row supported by the new point: $2\delta\bar p$;
+- the structure of (B) widened by $\delta$: $-r^d - \delta \le \tilde x_t \le r^c + \delta$ and $\sum_t\tilde x_t \ge -T\delta$.
 
-Then the true response satisfies $q \in \hat n' + \tilde{\mathcal R}$, where $\tilde{\mathcal R}$ is the resulting set. It is still convex and still a second-order cone program. The ball of Proposition C3.2 applies with $S_k = 2\epsilon + 2\delta\lVert\pi_k\rVert_1 + 2\delta\bar P$.
+Then the true response satisfies $Q \in \hat D' + \tilde{\mathcal R}$, where $\tilde{\mathcal R}$ is the resulting set. It is still convex and still a second-order cone program. The ball of Proposition C3.2 applies with $S_k = 2\epsilon + 2\delta\lVert\Lambda_k\rVert_1 + 2\delta\bar p$.
 
 *Proof.*
-1. **The true pairs are exact.** With $\varphi_j = h(b_j)$, the true logged pairs $(b_k, \pi_k)$ and the true new pair $(b, \pi'(q))$ satisfy (Afriat) exactly (Theorem C3.1(ii), "only if").
-2. **Substitute the estimates.** Write $b_k = \hat b_k + e_k$ and $b = \tilde b + e'$, with $e_k = \hat n_k - n_k$ and $e' = \hat n' - n'$, so $\lVert e_k\rVert_\infty, \lVert e'\rVert_\infty \le \delta$.
-   - A row supported by $k$ becomes its estimated version plus $-\pi_k^\top(e_l - e_k)$, where $e_l$ is the other point's error ($e'$ for the new point).
-   - A row supported by the new point becomes its estimated version plus $-\pi'(q)^\top(e_k - e')$.
+1. **The true pairs are exact.** With $\varphi_j = h(X_j)$, the true logged pairs $(X_k, \Lambda_k)$ and the true new pair $(X, \Lambda'(Q))$ satisfy (Afriat) exactly (Theorem C3.1(ii), "only if").
+2. **Substitute the estimates.** Write $X_k = \hat X_k + E_k$ and $X = \tilde X + E'$, with $E_k = \hat D_k - D_k$ and $E' = \hat D' - D'$, so $\lVert E_k\rVert_\infty, \lVert E'\rVert_\infty \le \delta$.
+   - A row supported by $k$ becomes its estimated version plus $-\Lambda_k^\top(E_l - E_k)$, where $E_l$ is the other point's error ($E'$ for the new point).
+   - A row supported by the new point becomes its estimated version plus $-\Lambda'(Q)^\top(E_k - E')$.
 3. **Bound the error terms** with Hölder's inequality.
-   - $\lvert\pi_k^\top(e_l - e_k)\rvert \le 2\delta\lVert\pi_k\rVert_1$.
-   - $\lvert\pi'(q)^\top(e_k - e')\rvert \le 2\delta\lVert\pi'(q)\rVert_1 \le 2\delta\bar P$. The last step holds because $\pi'(q) = (\lambda' - c'\hat q') + c'q$ and $\lvert q_t\rvert \le \lvert n'_t\rvert + r \le \lvert\hat n'_t\rvert + \delta + r$ by (B).
-4. **Structure.** The true $b$ satisfies (B), and $\tilde b = b - e'$, which gives the widened rows.
+   - $\lvert\Lambda_k^\top(E_l - E_k)\rvert \le 2\delta\lVert\Lambda_k\rVert_1$.
+   - $\lvert\Lambda'(Q)^\top(E_k - E')\rvert \le 2\delta\lVert\Lambda'(Q)\rVert_1 \le 2\delta\bar p$. The last step holds because $\Lambda'(Q) = (\lambda' - c'\hat Q') + c'Q$ and $\lvert Q_t\rvert \le \lvert D'_t\rvert + r \le \lvert\hat D'_t\rvert + \delta + r$ by (B).
+4. **Structure.** The true $X$ satisfies (B), and $\tilde X = X - E'$, which gives the widened rows.
 5. **Convexity.** All slacks are constants, so the proof of Theorem C3.1(i) is unchanged. $\blacksquare$
 
-The new day's error matters twice. It enters every row through $e'$, and it shifts the reported usage range by $\hat n'$. An earlier version of this note counted only the shift, with slack $\delta\lVert\pi_k\rVert_1$ on the new rows; that was not sufficient.
+The new day's error matters twice. It enters every row through $E'$, and it shifts the reported usage range by $\hat D'$. An earlier version of this note counted only the shift, with slack $\delta\lVert\Lambda_k\rVert_1$ on the new rows; that was not sufficient.
 
 ## 5. Numerical check (E3)
 
@@ -231,7 +244,7 @@ The width grows roughly linearly in $\theta$, as the proposition predicts.
 | 0.05 | 3.46 | 133.1 | 1104 | 100% | 0 |
 
 - **Sound.** Every true response is contained at every $\delta$. The earlier minimal-slack sets missed 12–18% of prosumers.
-- **The price of soundness is large.** An error of 0.02 kWh per interval, about 1% of a battery's rating, multiplies the EUE bound by 6.7. One reason is the slack $2\delta\bar P$ of the new-point rows: it must cover every response the battery could produce, not only plausible ones (open problem 5).
+- **The price of soundness is large.** An error of 0.02 kWh per interval, about 1% of a battery's rating, multiplies the EUE bound by 6.7. One reason is the slack $2\delta\bar p$ of the new-point rows: it must cover every response the battery could produce, not only plausible ones (open problem 5).
 
 **Deployment loop (#4), 5 days.** The menu has $\theta \in \{0, 0.25, 0.5, 1\}$ from the last posted tariff toward each day's target. Both rules respected the limit every day (realized EUE 0).
 
@@ -292,7 +305,7 @@ Cost bounds for $\theta = 0.25$ are loose: about twice the realized cost.
 2. ~~**Certified Pareto rounds:** certify each E2 round before posting it.~~ Done in E4 ([../e4_certified_rounds/THEORY.md](../e4_certified_rounds/THEORY.md)).
 3. ~~**Run Proposition C3.5** and measure the price of soundness.~~ Done (§5): sound, but the bounds grow several-fold.
 4. **Sharper aggregate bounds:** joint (not per-interval) worst cases for EUE and cost. The peak is already sharp.
-5. **Cheaper soundness.** The slack $2\delta\bar P$ bounds $\lVert\pi'(q)\rVert_1$ over every response the battery could produce. Bounding it only over the certified box, and iterating, would keep the set convex and could shrink it.
+5. **Cheaper soundness.** The slack $2\delta\bar p$ bounds $\lVert\Lambda'(Q)\rVert_1$ over every response the battery could produce. Bounding it only over the certified box, and iterating, would keep the set convex and could shrink it.
 
 ## Reproduce
 
