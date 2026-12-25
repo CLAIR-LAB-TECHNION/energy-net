@@ -21,8 +21,9 @@ Each folder is one direction or experiment. It can be deleted without touching t
 | `h0_idle_anchor/` | **H0** hardness check: anchored tariff priced from today's forecast, without (B1) | done, tested | At curvature 0.03 it captures 0.92 to 0.98 of the possible gain in every setting. On identical days CPR captures 0.41 and the anchored tariff 0.91 |
 | `h1_sliding_window/` | **H1, H2** final prices on a sliding window, and a clairvoyant bound that pays for foresight | done, tested | Sliding window 0.90 of the clairvoyant gain, once-a-day prices 0.84, once-a-day prices plus a non-binding forecast 0.90 |
 | `h3_unknown_baseline/` | **H3** the ISO never sees the baseline | done, tested | Baseline errors move money and hardly any efficiency. Certain protection is impossible for free |
+| `h5_strategic/` | **H5** all five guarantees together, when prosumers plan the whole program or learn, alone or in coalitions | experiment and theory done, tested. RL runs and the large market (10,000 prosumers, [design](h5_strategic/LARGE_MARKET.md)) are SLURM-ready, not run | In markets of 20 and 60 prosumers, a baseline frozen before the program plus a small discount meets all five in 12 of 12 settings. A baseline updated from readings fails once prosumers plan ahead ([CONCLUSIONS.md](h5_strategic/CONCLUSIONS.md)) |
 
-**Hardness checks H0 to H4** are summarized on one page in [GUARANTEES.md](GUARANTEES.md).
+**Hardness checks H0 to H5** are summarized on one page in [GUARANTEES.md](GUARANTEES.md).
 
 D4 (incentive-compatible menus) was dropped as not ambitious enough.
 
@@ -52,6 +53,9 @@ python -m research.h1_sliding_window.run --workers 6          # H1 (~15 min; --q
 python -m research.h1_sliding_window.bound --workers 6        # H2 (~20 min; --quick)
 python -m research.h1_sliding_window.no_news --workers 6      # gap without news (~2 min)
 python -m research.h1_sliding_window.learning --workers 6     # H4 (~2 min)
+python -m research.h5_strategic.run --workers 6               # H5, resumes from results/runs.jsonl (hours for the full grid)
+python -m research.h5_strategic.run --table                   # H5, rebuild the verdict table only
+python -m research.h5_strategic.newcomers --workers 6         # H5, exploratory: prosumers without history
 ```
 
 Results are written to `<folder>/results/*.md|json`.
@@ -68,6 +72,9 @@ sbatch research/n1_conformal_rp/slurm/conformal.sbatch        # 5 seeds, all con
 sbatch research/n2_community_rounds/slurm/communities.sbatch  # 5 markets, 40 rounds
 sbatch research/n3_accelerated_rounds/slurm/rounds.sbatch     # 5 markets x 2 status quos
 sbatch research/n7_onoff_devices/slurm/onoff.sbatch           # 10 seeds, N up to 800
+sbatch research/h5_strategic/slurm/run.sbatch                 # H5 grid
+sbatch research/h5_strategic/slurm/rl_prosumer.sbatch         # H5, PPO prosumers over many days
+# H5 large market: see h5_strategic/LARGE_MARKET.md for the five parts of slurm/large_market.sbatch
 ```
 
 **Solver.** `LPBestResponse` solves quadratic tariffs exactly by default (a QP, with the `clarabel` package; `pip install clarabel`). `compare_designs.py`, `stylized.py` and `run_learning.py` pin `quadratic="pwl"`, the earlier 16-segment linear approximation, so they reproduce the reported tables. `tradeoff.py` uses the exact solver; its earlier approximate results are kept as `tradeoff_*_pwl.*`.
@@ -105,6 +112,18 @@ All `THEORY.md` notes use the symbols of the proposal. **Capital letters are mat
 | $\bar q$ | certified upper aggregate load | kWh per interval | `U` in docstrings |
 | $E_i$ | reference error | kWh per interval | `e_i` in docstrings |
 | $\mathcal D_G$ | Bregman divergence of $G$ | cu | `bregman` |
+
+**H5 uses the lighter notation planned for the proposal**, with separate vectors for each prosumer and no matrices.
+
+| H5 | Other notes | Meaning |
+|---|---|---|
+| $q_i = n_i + b_i$ | $Q_i = D_i + X_i$ | usage = net load + battery schedule |
+| $\hat n_i$, $e_i=\hat n_i-n_i$ | $\hat Q_i$, $E_i$ | baseline and its error. The reference is the forecast net load, with an idle battery |
+| $\ell$ | $q$ | total load |
+| $p^0$, $v$, $p^0+a\,v$ | $\lambda$ | old price, price difference, new price ($\lambda = p^0+v$ at full power $a=1$) |
+| $m$ | $w_i$ | flat discount, a negative fixed charge |
+
+Careful: $q$, $n$ and $b$ mean different things in the two columns. In H5, $w$ is the weight of own readings.
 
 Docstrings still use the older letters $q_i, n_i, b_i, B, K_i, U$ for $Q_i, D_i, X_i, b, w_i, \bar q$. A note that needs a letter differently says so in its own symbol table.
 

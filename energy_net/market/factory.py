@@ -34,16 +34,29 @@ def make_synthetic_market(n_prosumers: int = 40, days: int = 14, seed: int = 0,
     clearness = np.clip(rng.beta(5.0, 1.5, days), 0.05, 1.0)
     population = make_synthetic_population(n_prosumers, days, seed=seed, clearness=clearness,
                                            **population_kwargs)
-    t = population.steps_per_day
+    base_load, fleet = synthetic_system(
+        population.load.sum() / days, (population.load - population.pv).sum(axis=0), clearness,
+        rng, prosumer_energy_share, reserve_margin, utility_solar_share, voll, outage_scale,
+        units_per_class)
+    return Market(population=population, base_load=base_load, fleet=fleet,
+                  degradation_cost=degradation_cost)
 
-    prosumer_energy = population.load.sum() / days
+
+def synthetic_system(prosumer_energy: float, prosumer_net: np.ndarray, clearness: np.ndarray, rng,
+                     prosumer_energy_share: float = 0.3, reserve_margin: float = 1.1,
+                     utility_solar_share: float = 0.35, voll: float = 10.0,
+                     outage_scale: float = 1.0, units_per_class: int = 3):
+    """(base load, fleet) around prosumers of whom only totals are needed: their energy per
+    day (kWh) and their total net load [H]. Large populations never have to be in memory."""
+    days = clearness.size
+    t = prosumer_net.size // days
     other_energy = prosumer_energy * (1.0 - prosumer_energy_share) / prosumer_energy_share
     shape = household_load_shape(t)
     level = rng.lognormal(0.0, 0.05, days)
     noise = rng.lognormal(0.0, 0.03, (days, t))
     base_load = (other_energy / t * shape[None, :] * level[:, None] * noise).ravel()
 
-    demand = base_load + (population.load - population.pv).sum(axis=0)
+    demand = base_load + prosumer_net
     peak = demand.reshape(days, t).max(axis=1).mean()
     thermal = reserve_margin * peak
     clear = solar_shape(t)
@@ -60,5 +73,4 @@ def make_synthetic_market(n_prosumers: int = 40, days: int = 14, seed: int = 0,
         for j in range(units_per_class):
             units.append(GeneratorUnit(f"{name}_{j}", share * thermal / units_per_class, cost,
                                        min(outage * outage_scale, 0.95)))
-    return Market(population=population, base_load=base_load,
-                  fleet=GenerationFleet(units, voll=voll), degradation_cost=degradation_cost)
+    return base_load, GenerationFleet(units, voll=voll)

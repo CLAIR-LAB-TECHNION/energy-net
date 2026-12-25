@@ -2,7 +2,7 @@
 
 Date: 2026-12-25. Every number comes from the linked results file. Synthetic market, exact prosumer responses (B3), no use of (B1) except where stated.
 
-**Conclusion.** No candidate passes all three tests fixed in advance. A simple tariff, priced from today's forecast, solves most of each problem.
+**Conclusion.** No candidate H0 to H4 passes all three tests fixed in advance, and in small markets the five-way trade-off (H5) is also too easy. The H5 verdict is open until the large-market experiment is done. A simple tariff, priced from today's forecast, solves most of each problem.
 
 ## Decision table
 
@@ -53,7 +53,47 @@ The rule was: a gap of at least 10% after the standard fix passes, and below 5% 
 - The common bill already returns the whole ISO gain in equal parts, and the largest loss is still about 8 cu in one day. Other ways to share the gain were not tested.
 - Without any curvature, one linear price from the same forecast captures 0.10 in the base case. This is the known herding effect, so linear prices were not studied further.
 
-## Limits
+## H5: all five guarantees, with prosumers that plan the whole program
+
+**Question.** Prosumers minimize their own or their coalition's cost over the whole program. Can one simple tariff still give (a) protection, (b) ISO revenue, (c) reliability, (d) efficiency and (e) robustness of these to planning?
+
+**Verdict: open.** In markets of 20 and 60 prosumers the answer is yes, so by the rule fixed before the runs the trade-off is too easy there. A test with 10,000 prosumers, new arrivals and a reliable grid decides ([LARGE_MARKET.md](h5_strategic/LARGE_MARKET.md)). The design is the anchored tariff with a baseline frozen before the program is announced, plus a small flat discount.
+
+The rule: under every behaviour, at most 5% of prosumers worse off over the program, ISO profit not below the old tariff, unserved energy not higher, and at least 90% of the reference gain.
+
+| Days | Prosumers | Flexible share | Discount (cu per prosumer and day) | ISO profit after it | Gain | All five |
+|---|---|---|---|---|---|---|
+| 30 | 20 / 60 | 0.3 | 0.05 / 0.08 | 1.56 / 1.57 | 100% | yes |
+| 30 | 20 / 60 | 0.6 | 0.06 / 0.14 | 0.97 / 0.93 | 100% | yes |
+| 120 | 20 / 60 | 0.3 | 0.03 / 0.12 | 1.91 / 1.72 | 100% | yes |
+| 120 | 20 / 60 | 0.6 | 0.11 / 0.20 | 1.14 / 0.99 | 100% | yes |
+| 360 | 20 / 60 | 0.3 | 0.20 / 0.16 | 1.82 / 1.84 | 100% | yes |
+| 360 | 20 / 60 | 0.6 | 0.32 / 0.39 | 0.98 / 0.90 | 99% | yes |
+
+10 markets per setting, worst case over day-by-day and whole-program planning ([summary.md](h5_strategic/results/summary.md)).
+
+- **Other behaviours.** With a frozen baseline and a price posted from forecasts, neither the baseline nor the price reacts to usage. A coalition's summed cost then splits into its members' own costs, so a coalition behaves like members that plan separately. Rules based on past prices equal day-by-day planning, because there is no measuring day. RL prosumers have not been run.
+- **Hindsight.** With the discount set from the other nine markets, 4 to 6% are worse off on average. In single markets it can reach 20%. Twice that discount gives 4% or less and leaves the ISO at least 0.52 cu.
+
+**What fails is a baseline that is updated from readings.** One year, 20 prosumers, 3 markets, measured every 30 days:
+
+| Flexible share, drift | ISO profit after protection, day-by-day | The same, whole-program | Gain, whole-program |
+|---|---|---|---|
+| 0.3, 0.25 | 1.88 | 0.24 | 77% |
+| 0.3, 0.5 | 2.07 | 0.43 | 82% |
+| 0.6, 0.25 | 1.20 | -0.63 | 58% |
+| 0.6, 0.5 | 1.41 | -0.42 | 68% |
+
+**What is proved** ([THEORY.md](h5_strategic/THEORY.md)). The revenue bound holds for any policy (H5.1). Protection of everyone pays for movement that did not happen (H5.3). Planning distorts an updated baseline above a threshold (H5.4). With many prosumers and a frozen baseline, coalitions gain nothing and averages settle (H5.6). The reward for moving an updated baseline does not shrink with the number of prosumers (H5.9). Each result is elementary or follows a known principle.
+
+**What is new.** We found no paper with all five guarantees. The design that passes is close to known practice: two-part real-time pricing with a historical baseline ([Borenstein](https://www.nber.org/papers/w11594.pdf)), plus curvature and a discount.
+
+**Limits**
+- The drift of consumption (standard deviation 0.25 of log consumption after a year) is an assumption. We found no source for it.
+- The synthetic market has frequent scarcity under the old tariff, which makes the ISO's profit large.
+- A frozen baseline needs readings from before the announcement. For prosumers without them, no baseline tested so far meets all five. That test is exploratory ([CONCLUSIONS.md](h5_strategic/CONCLUSIONS.md), Section 3).
+
+## Limits of H0 to H4
 
 - H1, H2 and H4 assume the ISO knows each net load. H3 does not combine an unknown baseline with fitting the devices.
 - H3 ran at $c=0.1$, where a known baseline already misses 8 and 13%.
