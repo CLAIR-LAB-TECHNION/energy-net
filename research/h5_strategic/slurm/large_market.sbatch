@@ -1,6 +1,7 @@
 #!/bin/bash
 # H5 with thousands of prosumers that all plan (rules: research/h5_strategic/LARGE_MARKET.md).
-# CPU only. From the energy-net repo root, after mkdir -p logs:
+# CPU only. large_market.sh submits a reduced set of these tasks. The full design, from the
+# energy-net repo root, after mkdir -p logs:
 #   sbatch --export=ALL,PART=pilot     --array=0-79  research/h5_strategic/slurm/large_market.sbatch
 #   sbatch --export=ALL,PART=main      --array=0-39  research/h5_strategic/slurm/large_market.sbatch
 #   sbatch --export=ALL,PART=huge      --array=0-7   research/h5_strategic/slurm/large_market.sbatch
