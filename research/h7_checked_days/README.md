@@ -376,6 +376,16 @@ In code: `Rule(source="secret", trust=rho, checks=0, rest=False)`.
 - **What CAISO's working group recommends instead** is a random [control group](https://www.caiso.com/Documents/2017BaselineAccuracyWorkGroupFinalProposalNexant.pdf): some customers are held back from an event and serve as the baseline of the others.
 - **Not found:** a documented reason why programs keep their baseline rules public.
 
+**Second search, on novelty of the two open rules** (26 December 2026)
+- **Average of all days: partly known.**
+  - [Muthirayan and Khargonekar](https://arxiv.org/abs/2303.15617) (read in full) already learn the baseline openly from all program days, with customers who look several days ahead. They remove the response by a regression on the price, trust all readings fully and equally, and prove a regret of $(\log T)^2$ (Theorem 1). They have no drift, hours, battery or partial trust.
+  - [Weitzman's ratchet model](https://archive.org/stream/ratchetprinciple00weit/ratchetprinciple00weit_djvu.txt) (1979, Eqs. 3, 8, 9) already has the decaying average: the next target moves by a share $\lambda$ towards the last performance, and a bonus $b$ then acts like $b/(1+\lambda/r)$, with $r$ the discount rate of the agent.
+  - *Our difference:* the first estimate stays in the rule forever. With an average that moves by a share $\eta$ per period, the payment acts like $b\,\bigl(1-\frac{\rho\eta}{r+\eta}\bigr)$ (own derivation, equal to Weitzman's for $\rho=1$). For a very patient prosumer ($r\to0$) this is $(1-\rho)b$, which is 63% for $\rho=0.37$. In Weitzman's rule it falls to zero.
+  - *The price of this:* a wrong first estimate is never corrected by more than the share $\rho$, however long the program runs.
+- **Combined rule: no prior work found, but the evidence is weak.** No checked source separates the daily amount from the hours for incentive reasons. No checked source came from the literature on load profiles or energy-neutral baselines. A [2018 research primer](https://gridworks.org/wp-content/uploads/2018/02/Shift-Demand-Response-Primer_Final_180227.pdf) calls the baseline for frequent shifting an open question.
+- **Not checked:** accounting studies of target revision, updating of emission permits, price caps, and PJM, NYISO, ERCOT, UK and Australian rules.
+- **A weak point of daily totals:** a prosumer cannot move them with a battery, but it can by really using more energy.
+
 **Runs.** 10 markets, both settings, both shares, both drifts at 25%, all prosumers plan the whole program. The pass rule is the one of Section 6.1 of the proposal: gain at least 90% of the separate meter with planners, profit after protection at least 0, unserved energy not higher.
 
 **Expected before the first run**
@@ -405,6 +415,18 @@ where $\tilde n$ (kWh per hour) is the first estimate after scaling with the dai
 *Example.* The first estimate is 2 kWh at noon and 2 in the evening. The meter shows 2 and 6 on every day. The totals say 8 instead of 4 kWh, so $\tilde n=(4,4)$. The remaining surprise is $(-2,+2)$. With $\rho=0.37$ the baseline is $(3.26,\,4.74)$. Daily totals alone would stay at $(4,4)$.
 
 **Expected before its first run:** the discount for new prosumers lies near the one of daily totals and far below 3 cu, and the gain lies above daily totals (88% and 84%). Whether it reaches 90% is open.
+
+**First trial of the combined rule (26 December 2026, markets 0 to 2, new prosumers only, trust 0.37).**
+
+| New prosumers | Discount, 0.3 / 0.6 | Profit after protection | Gain | Baseline error (kWh) | Pass |
+|---|---|---|---|---|---|
+| daily totals, no day off | 0.26 / 0.54 | 1.25 / 0.42 | 88.1% / 83.8% | 8.8 / 8.4 | no / no |
+| all days, trust 0.37 | 2.96 / 3.60 | −0.57 / −2.00 | 97.0% / 97.8% | 11.9 / 11.5 | no / no |
+| daily totals + all days, trust 0.37 | 0.40 / 0.75 | 1.55 / 0.38 | 90.8% / 81.7% | 7.8 / 7.0 | **yes** / no |
+
+- The discount is as expected. The gain rises at share 0.3 but falls at share 0.6, which was not expected.
+- The pass at share 0.3 is narrow. Single markets reach 85.3%, 93.4% and 95.1%, so the cluster run decides.
+- Open: why daily totals lower the use of the battery at share 0.6 (8.9 kWh with all days alone, 6.8 with totals alone, 6.4 combined).
 
 ## 6. Run
 
