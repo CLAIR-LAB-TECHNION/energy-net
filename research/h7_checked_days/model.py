@@ -31,7 +31,8 @@ class Rule:
     checks: secret days per block, 0 = all program days. trust < 1 is constant, grow = g makes
     it trust * k/(k + g) after k readings. level: use daily totals. raw: expected fine per kWh
     of distance from the baseline (cu). fine: charge the value of the gap part above ``tol``
-    (cu per day). split: keep the gap part out of the quadratic charge and the forecast."""
+    (cu per day). split: keep the gap part out of the quadratic charge and the forecast.
+    rest: one announced day per block is billed at the old tariff. Only "announced" needs it."""
 
     source: str = "announced"
     trust: float = 1.0
@@ -44,10 +45,12 @@ class Rule:
     fine: float = 0.0
     tol: float = 0.2
     split: bool = False
+    rest: bool = True
     c: float = 0.1
 
     def __post_init__(self):
         assert not self.split or (self.source == "announced" and not self.raw)
+        assert self.rest or self.source != "announced"
 
 
 class CheckedWorld(World):
@@ -92,13 +95,15 @@ class Checks:
         start = L * np.arange(self.blocks)
         self.announced = start + rng.integers(0, L, (n, 1))                     # [N, blocks]
         self.on = np.ones((n, world.days), bool)                                # program days
-        np.put_along_axis(self.on, self.announced, False, 1)
+        if rule.rest:
+            np.put_along_axis(self.on, self.announced, False, 1)
+        program = L - rule.rest                             # program days per block
         self.checked = np.zeros((n, world.days), bool)
         for i in range(n):
             for k in range(self.blocks):
                 days = start[k] + np.flatnonzero(self.on[i, start[k]:start[k] + L])
                 self.checked[i, rng.permutation(days)[:rule.checks or L]] = True
-        self.rate = (rule.checks or L - 1) / (L - 1)        # chance that a program day is checked
+        self.rate = (rule.checks or program) / program      # chance that a program day is checked
         self.W = np.zeros((self.blocks, self.blocks))       # W[m, k]: weight of block k in block m
         for m in range(1, self.blocks):
             w = rule.decay ** (m - 1 - np.arange(m, dtype=float))
@@ -224,7 +229,7 @@ def whole(world, rule, ck, i, v):
                 row = [(gap[k], 1.0)] + [t for d in ds for t in terms(d, 1 / ds.size)]
                 rhs, sun = u[ds].mean(0), world.sun[ds].mean()
                 extra = (1 - ck.rate) / (rule.checks or ds.size) / (ds.size - 1)
-                later = (ck.W[:, k] ** 2).sum() * (L - 1)
+                later = (ck.W[:, k] ** 2).sum() * ds.size
                 if extra > 0 and later > 0:                 # variance of the mean of N random days
                     assert not rule.level                   # then gap[k] is that mean
                     dev = qp.var(ds.size * T)

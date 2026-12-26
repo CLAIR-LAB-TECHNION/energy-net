@@ -1,8 +1,11 @@
 """The planner's cost against the real bills, limits, accounts, and the theory of README.md."""
 
+from copy import copy
+
 import numpy as np
 import pytest
 
+from research.h5_strategic import core
 from research.h5_strategic.core import P0, T, Design, prices
 from research.h7_checked_days.model import (Checks, CheckedWorld, Rule, fines, one_day, play,
                                             realized, whole)
@@ -12,6 +15,8 @@ RULES = {
     "announced": Rule(checks=0),
     "announced, growing trust, raw fine": Rule(checks=0, grow=2, raw=0.05),
     "secret, all days": Rule(source="secret", trust=0.6, checks=0),
+    "all days, none off": Rule(source="secret", trust=0.6, checks=0, rest=False),
+    "level and all days": Rule(source="secret", level=True, trust=0.6, checks=0, rest=False),
     "level only": Rule(source="none", level=True, checks=0),
     "level, gap and fine": Rule(level=True, fine=1.0, tol=0.05, checks=0),
     "split, no fine": Rule(level=True, split=True, checks=0),
@@ -51,6 +56,7 @@ def test_planned_cost_is_the_real_cost_when_all_days_are_checked(world, v, name)
 
 
 @pytest.mark.parametrize("rule", [Rule(source="secret", trust=0.6, checks=2),
+                                  Rule(source="secret", trust=0.6, checks=2, rest=False),
                                   Rule(checks=1, raw=0.1),
                                   Rule(checks=2, fine=1.0, tol=0.02),
                                   Rule(checks=2, fine=1.0, tol=0.02, split=True)])
@@ -115,6 +121,53 @@ def test_a_battery_cannot_raise_the_level(world, v):
         b, _, _ = whole(world, Rule(checks=0), ck, i, v)
         lost = world.bat.cap[i] + 0.12 * np.abs(b).sum()
         assert abs(b.sum()) <= lost + 1e-6
+
+
+PAIR = RULES | {"split, fine, secret checks": Rule(level=True, fine=1.25, tol=0.02, checks=2, split=True),
+                "secret": Rule(source="secret", trust=0.6, checks=2)}
+
+
+@pytest.mark.parametrize("name", PAIR)
+def test_no_rule_can_tell_the_pair_apart(world, v, name):
+    """Proposition 6. P: net load n, moves its battery by g on announced days only. H: net load
+    n + g, moves it by -g on every program day. Same readings, so the same bills and fines."""
+    rule, i, zero = PAIR[name], 1, np.zeros(world.days)
+    ck = Checks(world, rule, L)
+    g = np.zeros(T)
+    g[18], g[3] = 2.0, -2.0                                 # 2 kWh into the evening, out of the night
+    other = copy(world)
+    other.net = world.net.copy()
+    other.net[i] += g
+    on = ck.on[i][:, None]
+    planner, honest = np.where(on, 0.0, g), np.where(on, -g, 0.0)
+    a, b = cost(world, rule, ck, i, v, planner, zero), cost(other, rule, ck, i, v, honest, zero)
+    assert np.isclose(a, b, atol=1e-9)
+    moved = abs(a - cost(world, rule, ck, i, v, 0 * planner, zero))
+    if name in ("announced", "split, no fine"):
+        assert moved > 0.1                                  # the announced days do matter here
+    if rule.source != "announced":
+        assert moved < 1e-9                                 # and here they are ignored
+
+
+def test_no_day_off_and_no_update_is_the_frozen_baseline_of_h5(world):
+    a = play(world, Rule(source="none", checks=0, rest=False), "whole", L)
+    b = core.play(world, Design(), ["whole"] * world.n)
+    assert all(np.isclose(a[k], b[k], atol=2e-3) for k in ("profit", "gain", "eue"))
+
+
+def test_all_days_have_the_same_linear_value_as_one_random_day(world, v):
+    """README 5b: for any battery schedule, the expected payment v'(q - nhat) is the same."""
+    rng, zero, bills = np.random.default_rng(5), np.zeros(world.days), []
+    b = rng.standard_normal((world.days, T))
+    every = Rule(source="secret", trust=0.6, checks=0, rest=False, c=0.0)
+    one = Rule(source="secret", trust=0.6, checks=1, rest=False, c=0.0)
+    ck = Checks(world, one, L)
+    for _ in range(3000):
+        for k in range(ck.blocks):
+            ck.checked[0, k * L:(k + 1) * L] = np.arange(L) == rng.integers(L)
+        bills.append(cost(world, one, ck, 0, v, b, zero))
+    exact = cost(world, every, Checks(world, every, L), 0, v, b, zero)
+    assert abs(np.mean(bills) - exact) < 4 * np.std(bills) / np.sqrt(len(bills))
 
 
 def test_days(world):

@@ -54,6 +54,19 @@ EXTRA = {                                                   # cluster only
     "split baseline + fine, checked daily, tolerance 0.4":
         Rule(level=True, split=True, fine=1.0, checks=0, tol=0.4),
 }
+OPEN = {                                                    # README 5b: nothing to hide
+    "all days, trust 0.6": Rule(source="secret", trust=0.6, checks=0, rest=False),
+    "all days, trust 0.37": Rule(source="secret", trust=0.37, checks=0, rest=False),
+    "all days, trust 0.3": Rule(source="secret", trust=0.3, checks=0, rest=False),
+    "daily totals only, no day off": Rule(source="none", level=True, checks=0, rest=False),
+    "secret, trust 0.37, no day off": Rule(source="secret", trust=0.37, rest=False),
+    "all days, trust 0.37, one day off": Rule(source="secret", trust=0.37, checks=0),
+    # the amount from daily totals, the hours from the average of all days
+    "daily totals + all days, trust 0.37":
+        Rule(source="secret", level=True, trust=0.37, checks=0, rest=False),
+    "daily totals + all days, trust 0.6":
+        Rule(source="secret", level=True, trust=0.6, checks=0, rest=False),
+}
 BASE = {"separate battery meter": Design(known=True), "never updated": Design()}
 KEEP = ("profit", "gain", "eue", "old_eue", "error", "gap")
 
@@ -69,7 +82,7 @@ def case(key):
         r.update(moved=0.0, fine=0.0, fined=np.zeros(world.n),
                  used=float(np.abs(r["b"]).sum() / (world.n * days)))
     else:
-        rule = (RULES | EXTRA)[name]
+        rule = (RULES | EXTRA | OPEN)[name]
         r = play(world, replace(rule, raw=RAW[share]) if rule.raw else rule, behaviour, L)
     return dict(key=list(key), extra=np.round(r["extra"], 5).tolist(),
                 fined=np.round(r["fined"], 5).tolist(),
@@ -149,6 +162,11 @@ def main():
     ap.add_argument("--shares", nargs="+", type=float, default=[0.3, 0.6])
     ap.add_argument("--seeds", nargs="+", type=int, default=[0])
     ap.add_argument("--extra", action="store_true", help="also the rules in EXTRA")
+    ap.add_argument("--reference", action="store_true",
+                    help="only the separate battery meter with prosumers that plan the program")
+    ap.add_argument("--open", action="store_true",
+                    help="only the rules in OPEN with prosumers that plan the program")
+    ap.add_argument("--rules", nargs="+", help="only these names")
     ap.add_argument("--workers", type=int, default=5)
     ap.add_argument("--file", default="runs.jsonl", help="must start with runs")
     ap.add_argument("--table", action="store_true")
@@ -156,7 +174,12 @@ def main():
     OUT.mkdir(exist_ok=True)
     if not a.table:
         done = load(OUT, a.file)
-        todo = [k for k in keys(a.settings, a.profiles, a.shares, a.seeds, a.extra) if k not in done]
+        todo = [(t, p, sh, s, "separate battery meter", "whole") for t in a.settings
+                for p in a.profiles for s in a.seeds for sh in a.shares] if a.reference else \
+            [(t, p, sh, s, n, "whole") for t in a.settings for p in a.profiles for s in a.seeds
+             for sh in a.shares for n in OPEN] if a.open else \
+            keys(a.settings, a.profiles, a.shares, a.seeds, a.extra)
+        todo = [k for k in todo if k not in done and (not a.rules or k[4] in a.rules)]
         todo.sort(key=lambda k: (k[5] == "day", "secret, " not in k[4]))    # slow ones first
         print(len(todo), "cases", flush=True)
         with ProcessPoolExecutor(a.workers) as pool, open(OUT / a.file, "a") as f:
