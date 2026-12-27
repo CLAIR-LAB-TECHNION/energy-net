@@ -118,10 +118,7 @@ class TariffSchedule:
         buy = np.asarray(buy, dtype=float)
         sell = np.asarray(sell, dtype=float)
 
-        if buy.shape != (SLOTS_PER_DAY,) or sell.shape != (SLOTS_PER_DAY,):
-            raise ValueError(
-                "ISO pricing strategy must return two 48-slot daily curves"
-            )
+                "Prosumer pricing strategy must return two 48-slot daily curves"
         if not np.isfinite(buy).all() or not np.isfinite(sell).all():
             raise ValueError("Tariffs must be finite")
         if (buy < 0).any() or (sell < 0).any():
