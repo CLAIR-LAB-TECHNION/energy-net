@@ -23,7 +23,7 @@ from energy_net.simulation import (
 from energy_net.simulation.factory import steps_per_episode
 from energy_net.simulation.prosumer_simulator import ProsumerSimulator
 from energy_net.simulation.tariffs import TariffSchedule
-from tests.golden.fixture import load_fixture
+from tests.golden.fixture import assert_strategy_inputs_match, load_fixture
 from tests.golden.scenarios import (
     SCENARIOS,
     RecordingDataDrivenStrategy,
@@ -102,9 +102,7 @@ def test_simulator_reproduces_legacy_trajectories(name):
                     assert info[key] == expected, key
 
     if isinstance(strategy, RecordingDataDrivenStrategy):
-        np.testing.assert_array_equal(
-            np.stack(strategy.received), arrays[f"{name}/strategy_inputs"]
-        )
+        assert_strategy_inputs_match(strategy.received, arrays[f"{name}/strategy_inputs"])
 
 
 # ------------------------------------------------------ lifecycle

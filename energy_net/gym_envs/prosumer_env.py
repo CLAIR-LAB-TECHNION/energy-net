@@ -145,9 +145,7 @@ class ProsumerEnv(gym.Env):
 
         decision_obs = self._decision_obs
         result = self.simulator.step(command)
-        reward_result = self.reward_fn(result)
-        reward = reward_result.total
-        shaping = result.money - reward
+        shaping = float(reward_result.components.get("grid_reliance", 0.0))
         self.last_action = command
         self.total_reward += reward
         self.total_shortage_penalty += shaping
