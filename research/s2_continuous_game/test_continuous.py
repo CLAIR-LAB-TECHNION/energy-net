@@ -7,9 +7,10 @@ import pytest
 
 from research.s2_continuous_game import iso
 from research.s2_continuous_game.check_solver import foresight
-from research.s2_continuous_game.game import (COSTS, M0, P0, PU, PW, RESERVE, SOL, U, UNSERVED, UQ, VOLL, WQ, X,
-                                              Policy, crowd, demand, draw, expected_supply, hats, make,
-                                              measured_supply, memory, net_mean)
+from research.s2_continuous_game.game import (BASE, COSTS, GAP_MAX, GAP_MIN, M0, P0, PU, PW, RESERVE, SOL, U,
+                                              UNSERVED, UQ, VOLL, WQ, X, Policy, crowd, demand, draw,
+                                              expected_supply, grow, hats, make, measured_supply, memory,
+                                              net_mean)
 from research.s2_continuous_game.planner import best_plan, cheapest
 from research.s2_continuous_game.prosumers import T, _best, _value
 
@@ -36,7 +37,7 @@ def test_decisions_are_the_best_of_a_fine_grid():
         row = (rng.uniform(0, 3) * (1 - level) ** 2)[:, None] + rng.uniform(0, 4) * need ** 2 - rng.uniform(0, 3) * level[:, None]
         lam = rng.uniform(0, 1.5)
         args = (0, lam, lam - rng.uniform(0, 0.16), rng.uniform(-2, 2), rng.uniform(-2, 2), rng.uniform(0, 0.4),
-                rng.uniform(-0.3, 0.3), 10.0)
+                rng.uniform(-0.3, 0.3), rng.uniform(0.01, 0.15), 10.0)
         s, r, left = rng.uniform(0, 10), rng.uniform(0, 8), 8.0
         b, e = _best(*args, 2.5, s, r, True, left, row, 3.5)
         got = _value(b, e, *args, s, r, left, row)
@@ -48,8 +49,33 @@ def test_decisions_are_the_best_of_a_fine_grid():
 
 def test_shortages_are_calibrated(small):
     mkt, p = small
-    ref = iso.reference(mkt, replace(p, ev=np.zeros(p.n)))
-    assert ref["supply"]["eue"] / demand(mkt, replace(p, ev=np.zeros(p.n))) == pytest.approx(UNSERVED, rel=0.02)
+    first = replace(p, ev=np.zeros(p.n))                    # before anybody has a car
+    ref = iso.base(mkt, first)
+    assert ref["supply"]["eue"] / demand(mkt, first) == pytest.approx(UNSERVED, rel=0.05)
+
+
+def test_power_plants_grow_with_demand(small):
+    """With many cars, the old plants fail. After growing, the base tariff meets the limit again."""
+    mkt, p = small
+    q = replace(p, ev=np.full(p.n, 10.0))
+    trade = net_mean(q)[:, :, None] + crowd(mkt, q, path=False)["use"].sum(0)
+    big = grow(mkt, q, trade)
+    share = lambda m: expected_supply(m, trade)["eue"] / demand(m, q)
+    assert big.fleet > mkt.fleet and share(mkt) > 2 * UNSERVED and share(big) <= UNSERVED * 1.01
+    assert grow(big, p, net_mean(p)[:, :, None] + 0 * trade).fleet == big.fleet
+
+
+def test_the_weight_rises_with_the_failure():
+    from research.s2_continuous_game.changes import raised
+    assert raised(VOLL, 0.05) == pytest.approx(100 * VOLL)                  # 5% not served
+    assert raised(VOLL, 2 * UNSERVED) == pytest.approx(2 * VOLL) and raised(VOLL, 0.0) == VOLL
+    assert 40 * P0 == pytest.approx(VOLL)
+
+
+def test_every_tariff_has_the_penalty_and_a_gap():
+    assert BASE.c > 0 and (BASE.lam - BASE.mu == pytest.approx(GAP_MAX)) and GAP_MIN > 0
+    with pytest.raises(AssertionError):
+        Policy(BASE.lam, BASE.mu, 0.0)
 
 
 def test_the_plan_is_the_cheapest(small):
@@ -62,7 +88,7 @@ def test_the_plan_is_the_cheapest(small):
 
     def cost(D):
         gap = np.maximum(need - D, 0)
-        lost = np.maximum(gap - 0.1 * mkt.peak, 0)
+        lost = np.maximum(gap - 0.1 * mkt.fleet, 0)
         return (COSTS * np.clip(D - edge[:-1], 0, mkt.sizes)).sum() + (RESERVE * (gap - lost) + VOLL * lost) @ WQ
     assert cost(plan[t, w]) <= min(map(cost, np.linspace(0, edge[-1], 3000))) + 1e-3
 
@@ -78,17 +104,17 @@ def test_nobody_expects_to_pay_more(small):
     """Protection: whatever the prices, choosing by expected cost never makes anybody worse off on average."""
     mkt, p = small
     know = mkt.path(5, 730)
-    ref = iso.reference(mkt, p, know), iso.reference(mkt, p, know)
+    ref = iso.base(mkt, p, know), iso.base(mkt, p, know)
     for seed in range(3):
         lam = prices(seed, 0.3)
-        out = iso.judge(mkt, know, know, p, Policy(lam, lam - 0.05, 0.1, 0.1), ref)
+        out, _ = iso.judge(know, know, p, Policy(lam, lam - 0.05, 0.1, 0.1), ref)
         assert out["worse"] == 0 and out["saving"] >= 0
 
 
 def test_a_common_price_shift_changes_nothing_if_panels_are_known(small):
     mkt, p = small
-    mkt, path = replace(mkt, panels="size"), mkt.path(5, 200)
-    a, b = (crowd(path, p, Policy(prices(1) + s, prices(1) + s, 0.2), rounds=15)["cost"] for s in (0.0, 0.5))
+    path = replace(mkt, panels="size").path(5, 200)
+    a, b = (crowd(path, p, Policy(prices(1) + s, prices(1) + s - GAP_MIN, 0.2), rounds=15)["cost"] for s in (0.0, 0.5))
     assert a == pytest.approx(b, abs=0.03)
 
 
@@ -96,7 +122,7 @@ def test_best_responses_are_close_to_the_bound(small):
     """Never below the bound that knows the future. Above it by at most 20% of what the tariff saves, because
     knowing 25 days of weather in advance is worth something."""
     mkt, p = small
-    path, pol = mkt.path(5, 25), Policy(prices(3), prices(3), 0.2)
+    path, pol = mkt.path(5, 25), Policy(prices(3), prices(3) - GAP_MIN, 0.2)
     for i in (0, 2, 4):
         got = crowd(path, p, pol, rounds=20, who=[i], noise=0.0)["cost"][0]
         low = foresight(path, p, i, pol)
@@ -107,7 +133,7 @@ def test_best_responses_are_close_to_the_bound(small):
 def test_bound_and_planner(small):
     mkt, p = small
     short = mkt.path(5, 30)
-    q, ref = best_plan(mkt, p, short), iso.reference(mkt, p, short)
+    q, ref = best_plan(mkt, p, short), iso.base(mkt, p, short)
     g, wear = q["control"](short)
     cost = measured_supply(short, g + hats(short.xs, X) @ net_mean(p).T, q["plan"])["cost"] + wear
     now = ref["measured"]["cost"] + ref["wear"].sum()

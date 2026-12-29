@@ -16,7 +16,7 @@ from scipy.optimize import linprog
 
 from research.s2_continuous_game.game import (COSTS, PU, PW, PZ, RESERVE, SPARE, U, VOLL, X, expected_supply,
                                               hats, locate, net_mean)
-from research.s2_continuous_game.prosumers import ETA, EV_MAX, HOME, S, WEAR, T, average, play, solve
+from research.s2_continuous_game.prosumers import ETA, EV_MAX, HOME, S, T, average, play, solve
 
 
 def cheapest(mkt, p, apart=0.0):
@@ -30,11 +30,11 @@ def cheapest(mkt, p, apart=0.0):
     at = lambda k: slice(k * H, (k + 1) * H)
     n = 6 * H + H * B + T * W
     c, ub, lb = np.zeros(n), np.full(n, np.inf), np.zeros(n)
-    c[at(0)] = c[at(1)] = WEAR / D
+    c[at(0)] = c[at(1)] = mkt.wear / D
     c[at(4)], c[at(5)] = RESERVE / D, VOLL / D
     c[6 * H:6 * H + H * B] = np.tile(COSTS, H) / D
     ub[at(0)] = ub[at(1)] = rate
-    ub[at(2)], ub[at(4)] = cap, SPARE * mkt.peak
+    ub[at(2)], ub[at(4)] = cap, SPARE * mkt.fleet
     ub[6 * H:6 * H + H * B] = np.tile(mkt.sizes, H)
     ub[at(3)] = np.tile(np.arange(T) >= HOME, D) * EV_MAX * (p.ev > 0).sum()
     I, Z = sparse.identity(H, format="csr"), sparse.csr_matrix((H, H))
@@ -71,18 +71,18 @@ def planner(mkt, p, plan, apart=None):
     gap = (net_mean(p) + mkt.others[:, None] - mkt.utility[:, None] * X - plan)[:, :, None] + mkt.shock(U)
     gap = (gap if apart is None else gap + apart) / unit
     one = np.ones_like(gap)
-    args = (RESERVE * one, VOLL * one, gap, SPARE * mkt.peak / unit * one)
-    after, act, _ = solve(1, *args, np.zeros(X.size), 0.0, cap / unit, rate / unit, ev / unit, fast, PZ, PW,
+    args = (RESERVE * one, VOLL * one, gap, SPARE * mkt.fleet / unit * one)
+    after, act, _ = solve(1, *args, np.zeros(X.size), 0.0, mkt.wear, cap / unit, rate / unit, ev / unit, fast, PZ, PW,
                           np.zeros((U.size, S)), 40, 1e-5)
-    use = average(act, gap, cap / unit, ev / unit, fast, PZ, PU, PW)[0]
+    use = average(act, gap, mkt.wear, cap / unit, ev / unit, fast, PZ, PU, PW)[0]
 
     def control(path):
         near = hats(path.xs, X)
         net = near @ (net_mean(p) + mkt.others[:, None] - mkt.utility[:, None] * X - plan).T \
             + mkt.shock(path.us)
         o = np.ones_like(net)
-        g, wear = play(1, RESERVE * o, VOLL * o, net / unit, SPARE * mkt.peak / unit * o, np.zeros(path.xs.size),
-                       0.0, cap / unit, rate / unit, ev / unit, fast, after, *locate(path.xs, X),
+        g, wear = play(1, RESERVE * o, VOLL * o, net / unit, SPARE * mkt.fleet / unit * o, np.zeros(path.xs.size),
+                       0.0, mkt.wear, cap / unit, rate / unit, ev / unit, fast, after, *locate(path.xs, X),
                        *locate(path.us, U))
         return g * unit, float(wear.mean() * unit)
 

@@ -44,19 +44,6 @@ minus $m$ once per day. Every prosumer chooses once a month between the tariffs 
 
 ## 2. Protection: no rational prosumer has a higher expected cost than today
 
-**In words.** Whatever prices the ISO posts, even random or untrained ones, a prosumer can keep today's tariff. So its best plan never costs more than today.
-
-**Example.** Prices are posted that would cost a prosumer 9 NIS per day at best. Today it pays 7. It stays on today's tariff and pays 7.
-
-**Theorem 1.** Let today's tariff be available in every month, at no cost for choosing it. Then for every policy $\pi$, every baseline, and every prosumer $i$: $C_i(\pi)\le C_i^{\text{old}}$. If a prosumer's plan costs at most $\varepsilon$ more than its best plan, it pays at most $C_i^{\text{old}}+\varepsilon$.
-
-**Proof.**
-1. Consider the plan "choose today's tariff in every month, and use the battery and the car as you would today". The prosumer can always do this.
-2. Under today's tariff, the bill does not depend on posted prices, baselines or $\pi$. So this plan costs exactly $C_i^{\text{old}}$.
-3. The best plan costs at most as much as this plan. This is the first claim.
-4. A plan that costs at most $\varepsilon$ more than the best one costs at most $C_i^{\text{old}}+\varepsilon$. $\blacksquare$
-
-**What it does not say.** It speaks about expected cost (bills plus wear). In a single unlucky month, a prosumer on the program can pay more than it would have paid today. It does not protect a prosumer that plans badly by more than $\varepsilon$. And it says nothing about unserved energy. This is the second half of safety:
 
 ### Reliability: more planned generation repairs it, whatever the prices are
 

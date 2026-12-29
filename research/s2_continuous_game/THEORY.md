@@ -7,12 +7,13 @@ The parts follow the "Formal Analysis" section of the CLAIR template: is there a
 **What is new and what is not.** The arguments are short, and most of the ideas are known. Section 8 says for each result what we found in earlier work.
 
 **Words.**
-- A policy is **safe in expectation** if no rational prosumer has a higher expected cost than today, and the expected unserved energy is not higher than today.
+- The **base tariff** has fixed prices, 0.64 per kWh that a prosumer buys and 0.48 per kWh that it sells, and the same quadratic penalty as every other tariff. So a prosumer that chooses it cannot take part in herding. We compare everything with it.
+- A policy is **safe in expectation** if no rational prosumer has a higher expected cost than on the base tariff, and at most 0.002% of all energy is expected to stay unserved.
 - The **public state** is what everybody sees: the half hour of the day, the weather of the day, and the shortage.
 - The **shortage** says how much more energy than usual is needed right now, because power plants fail or because customers outside our program use more. It can take any value, in percent of the highest usual demand (the peak). It is usually within 3% of zero, and rarely above 10%. *Example:* the peak is 100 kWh per half hour. A plant that delivers 12 kWh fails. The shortage is 12%, and the ISO has to find 12 kWh elsewhere: from its spare plan, from reserves, or from batteries. What is still missing is not served.
 - A **slope** of a function is its change per extra unit. At a corner, where the left and the right slope differ, we call every number between them a slope. In the literature this is a subgradient.
 
-An independent check of a first draft found several missing conditions. They are now stated.
+An independent check of a first draft found several missing conditions. They are now stated. The changes of 29 December (base tariff with penalty, Lemma 3, the new Proposition 1) have not been checked independently yet.
 
 ## 1. The game and its symbols
 
@@ -23,12 +24,12 @@ Time runs in steps of half an hour, $t=1,\dots,48$ per day. Money is in units wi
 | $i=1,\dots,N$ | prosumers | |
 | $g_i$ | trade of prosumer $i$ in one step: positive when it buys, negative when it sells | kWh |
 | $w_i$ | wear cost of its battery | money |
-| $p_0,\ \mu_0$ | buying and selling price of the reference tariff, 0.64 and 0.48. We call it "today's tariff" | money per kWh |
-| $T_{\text{old}}(x)$ | today's bill for a trade $x$: $p_0x$ if $x>0$, and $\mu_0x$ if $x\le0$ | money |
-| $\lambda,\ \mu$ | posted buying and selling price of a step | money per kWh |
+| $p_0,\ \mu_0$ | prices of the base tariff: 0.64 for a kWh that a prosumer buys, 0.48 for one that it sells | money per kWh |
+| $T_{\text{old}}(x)$ | price part of the base bill for a trade $x$: $p_0x$ if $x>0$, and $\mu_0x$ if $x\le0$ | money |
+| $\lambda,\ \mu$ | posted prices of a step: what the ISO charges and what it pays. It always pays less, $\mu<\lambda$ | money per kWh |
 | $T_{\text{new}}(x)$ | the same with the posted prices: $\lambda x$ if $x>0$, and $\mu x$ if $x\le0$ | money |
 | $\hat n_i$ | baseline of the step, the usual trade | kWh |
-| $c\ge0$ | curvature of the penalty | money per kWh² |
+| $c>0$ | curvature of the penalty, never zero | money per kWh² |
 | $m$ | flat discount of a tariff (a fee if it is negative) | money per day |
 | $G$ | expected cost of supply for the total trade, with the ISO's generation plan: fuel, reserves and unserved energy | money |
 | $\pi$ | policy of the ISO: posted prices as a function of the public state, the menu of $(c,m)$, and the generation plan | |
@@ -36,33 +37,35 @@ Time runs in steps of half an hour, $t=1,\dots,48$ per day. Money is in units wi
 
 **The bill of one step** under the program is
 $$T_{\text{old}}(\hat n)+T_{\text{new}}(g)-T_{\text{new}}(\hat n)+\tfrac c2(g-\hat n)^2 ,\tag{1}$$
-minus $m$ once per day. Every prosumer chooses once a month between the tariffs of the menu and **today's tariff**.
+minus $m$ once per day. On the **base tariff**, the bill of one step is
+$$T_{\text{old}}(g)+\tfrac{c_0}2(g-\hat n)^2 ,\qquad c_0=0.2 .\tag{1b}$$
+This is (1) with the base prices as posted prices, $c=c_0$ and $m=0$. Every prosumer chooses once a month between the new tariff and the base tariff. This is a choice of contract. Both contracts contain the penalty.
 
 **Averages.** All costs, bills and profits below are expected values per day. Two costs matter for prosumer $i$:
 - $C_i(\pi)$: its cost (bills plus wear) with its best response to $\pi$,
-- $C_i^{\text{old}}$: its cost with its best response to today's tariff.
+- $C_i^{\text{old}}$: its cost with its best response to the base tariff.
 
 **The ISO's profit** is $V(\pi)=\sum_i\text{bill}_i-G$. Bills of other customers do not depend on $\pi$, so they are left out.
 
-## 2. Protection: no rational prosumer has a higher expected cost than today
+## 2. Protection: no rational prosumer has a higher expected cost than on the base tariff
 
-**In words.** Whatever prices the ISO posts, even random or untrained ones, a prosumer can keep today's tariff. So its best plan never costs more than today.
+**In words.** Whatever prices the ISO posts, even random or untrained ones, a prosumer can keep the base tariff. So its best plan never costs more than its best plan on the base tariff.
 
-**Example.** Prices are posted that would cost a prosumer 9 per day at best. Today it pays 7. It stays on today's tariff and pays 7.
+**Example.** Prices are posted that would cost a prosumer 9 per day at best. On the base tariff it pays 7. It stays there and pays 7.
 
-**Theorem 1.** Let today's tariff be available in every month, at no cost for choosing it. Then for every policy $\pi$, every baseline, and every prosumer $i$: $C_i(\pi)\le C_i^{\text{old}}$. If a prosumer's plan costs at most $\varepsilon$ more than its best plan, it pays at most $C_i^{\text{old}}+\varepsilon$.
+**Theorem 1.** Let the base tariff be available in every month, at no cost for choosing it. Then for every policy $\pi$, every baseline, and every prosumer $i$: $C_i(\pi)\le C_i^{\text{old}}$. If a prosumer's plan costs at most $\varepsilon$ more than its best plan, it pays at most $C_i^{\text{old}}+\varepsilon$.
 
 **Proof.**
-1. Consider the plan "choose today's tariff in every month, and use the battery and the car as you would today". The prosumer can always do this.
-2. Under today's tariff, the bill does not depend on posted prices, baselines or $\pi$. So this plan costs exactly $C_i^{\text{old}}$.
+1. Consider the plan "choose the base tariff in every month, and use the battery and the car as is best there". The prosumer can always do this.
+2. On the base tariff, the bill (1b) depends on fixed prices and on the baseline. The baseline is a fit of the prosumer's own readings. Neither depends on the posted prices or on $\pi$. So this plan costs exactly $C_i^{\text{old}}$.
 3. The best plan costs at most as much as this plan. This is the first claim.
 4. A plan that costs at most $\varepsilon$ more than the best one costs at most $C_i^{\text{old}}+\varepsilon$. $\blacksquare$
 
-**What it does not say.** It speaks about expected cost (bills plus wear). In a single unlucky month, a prosumer on the program can pay more than it would have paid today. It does not protect a prosumer that plans badly by more than $\varepsilon$. And it says nothing about unserved energy. This is the second half of safety:
+**What it does not say.** It speaks about expected cost (bills plus wear). In a single unlucky month, a prosumer on the new tariff can pay more than it would have paid on the base tariff. It does not protect a prosumer that plans badly by more than $\varepsilon$. And it says nothing about unserved energy. This is the second half of safety:
 
 ### Reliability: more planned generation repairs it, whatever the prices are
 
-**Why this is needed.** Our tariff makes the load flatter. The cheapest generation plan then keeps less spare capacity, and in the first experiments more energy went unserved than today, in one market more than ten times as much. The prices were not the problem. The plan was.
+**Why this is needed.** Our tariff makes the load flatter. The cheapest generation plan then keeps less spare capacity, and in the first experiments much more energy went unserved than before, in one market more than ten times as much. The prices were not the problem. The plan was.
 
 **In words.** The ISO chooses its plan by weighing costs against unserved energy. If it gives unserved energy a higher weight, it plans more, and never less energy is served. So for any prices, the ISO can raise this weight until the limit is met.
 
@@ -78,26 +81,28 @@ minus $m$ once per day. Every prosumer chooses once a month between the tariffs 
 3. Add the two lines. The costs $f$ cancel, and $(\gamma_2-\gamma_1)\,u(D_2)\le(\gamma_2-\gamma_1)\,u(D_1)$. Divide by $\gamma_2-\gamma_1>0$. This is the first claim.
 4. Let $\bar D$ serve everybody. Then $\gamma\,u(D_\gamma)\le f(D_\gamma)+\gamma\,u(D_\gamma)\le f(\bar D)$, because costs are not negative and $u(\bar D)=0$. So $u(D_\gamma)\le f(\bar D)/\gamma$, which goes to 0. $\blacksquare$
 
-**What it does not say.** The ISO finds the caution on simulated days. On other days, or with other prosumers than expected, unserved energy can still be higher. We keep it at 90% of today's on the ISO's days, and measure it on other days.
+**What it does not say.** The ISO finds the caution on simulated days. On other days, or with other prosumers than expected, unserved energy can still be higher. We aim at 90% of the limit on the ISO's days, and measure it on other days.
 
 ## 3. A valid policy always exists
 
-**In words.** The ISO can always do nothing. So the best policy earns it at least today's profit.
+**In words.** The ISO can always leave everybody on the base tariff. So the best policy earns it at least the profit of the base tariff.
 
-**Allowed policies.** From here on, a policy is allowed if it keeps today's tariff open and if the expected unserved energy is not higher than today. Let $V^\star$ be the highest profit of all allowed policies.
+**Power plants** grow with the real demand: they are large enough that the limit of 0.002% holds when everybody is on the base tariff.
 
-**Theorem 2.** $V^\star\ge V^{\text{old}}$, the profit under today's tariff.
+**Allowed policies.** From here on, a policy is allowed if it keeps the base tariff open and if at most 0.002% of all energy is expected to stay unserved. Let $V^\star$ be the highest profit of all allowed policies.
+
+**Theorem 2.** $V^\star\ge V^{\text{old}}$, the profit when everybody is on the base tariff.
 
 **Proof.**
-1. The policy with an empty menu leaves only today's tariff. Everybody behaves as today. (If a prosumer has several equally good plans, we assume that it keeps the one it uses today.)
-2. So its unserved energy equals today's, and it is allowed. Its profit is $V^{\text{old}}$.
+1. The policy that offers nothing new leaves only the base tariff. (If a prosumer has several equally good plans, we assume that it uses the same one as in the comparison.)
+2. The power plants are large enough for this case, so the limit holds and the policy is allowed. Its profit is $V^{\text{old}}$.
 3. The best allowed policy earns at least as much. $\blacksquare$
 
 ## 4. How far is a policy from the best one? The certificate
 
-**In words.** Nobody pays more than today, and nobody can supply the same energy more cheaply than the best planner. So the ISO's profit has a ceiling: today's costs of all prosumers minus the cheapest cost of supply. A policy falls below this ceiling for two reasons only: prosumers save money, or energy is supplied more expensively than necessary. Both can be computed without knowing the best policy.
+**In words.** Nobody pays more than on the base tariff, and nobody can supply the same energy more cheaply than the best planner. So the ISO's profit has a ceiling: the costs of all prosumers on the base tariff minus the cheapest cost of supply. A policy falls below this ceiling for two reasons only: prosumers save money, or energy is supplied more expensively than necessary. Both can be computed without knowing the best policy.
 
-**Example.** Two prosumers pay 7 and 5 per day today, 12 in total. The cheapest supply, with ideal use of all batteries, costs 8 per day including wear. So no policy can earn the ISO more than $12-8=4$. Under the policy we test, prosumers pay 6.5 and 5, including 0.2 of wear in total, and supply costs 8.9. The profit is $11.5-0.2-8.9=2.4$. The distance from the ceiling is 1.6. It consists of 0.5 that prosumers save and $8.9+0.2-8=1.1$ of waste.
+**Example.** Two prosumers pay 7 and 5 per day on the base tariff, 12 in total. The cheapest supply, with ideal use of all batteries, costs 8 per day including wear. So no policy can earn the ISO more than $12-8=4$. Under the policy we test, prosumers pay 6.5 and 5, including 0.2 of wear in total, and supply costs 8.9. The profit is $11.5-0.2-8.9=2.4$. The distance from the ceiling is 1.6. It consists of 0.5 that prosumers save and $8.9+0.2-8=1.1$ of waste.
 
 **Definition.** Let $S$ be the lowest value of "cost of supply plus wear of all batteries" over all ways to use the batteries and cars and all generation plans.
 
@@ -106,14 +111,14 @@ $$0\ \le\ V^\star-V(\pi)\ \le\ \underbrace{\sum_i\big(C_i^{\text{old}}-C_i(\pi)\
 
 We call the right side the **certificate** of $\pi$.
 
-**Proof.** Take any policy $\pi'$ that keeps today's tariff open, with bills, wear $w_i'$ and supply cost $G'$.
+**Proof.** Take any policy $\pi'$ that keeps the base tariff open, with bills, wear $w_i'$ and supply cost $G'$.
 1. A prosumer's cost is its bill plus its wear. So $\text{bill}'_i=C_i(\pi')-w'_i$.
 2. By Theorem 1, $C_i(\pi')\le C_i^{\text{old}}$. So $\text{bill}'_i\le C_i^{\text{old}}-w'_i$.
 3. Add up all bills and subtract the cost of supply: $V(\pi')\le\sum_iC_i^{\text{old}}-\big(G'+\sum_iw'_i\big)$.
 4. The bracket is at least $S$ by definition. So $V(\pi')\le U:=\sum_iC_i^{\text{old}}-S$. This ceiling $U$ is the same for all of them, so $V^\star\le U$.
 5. For our policy $\pi$, step 1 gives $V(\pi)=\sum_i\big(C_i(\pi)-w_i\big)-G$. Subtract this from $U$. The result is the right side of (2). The left side holds because $V^\star$ is the highest profit of the allowed policies and $\pi$ is one of them. $\blacksquare$
 
-**What it does not cover.** A policy that closes today's tariff can earn more than $U$, because it can charge captive customers any price.
+**What it does not cover.** A policy that closes the base tariff can earn more than $U$, because it can charge captive customers any price.
 
 **What it tells the ISO.** If prosumers save nothing and supply is as cheap as possible, the policy is the best one for the ISO. Less waste is good for everybody. Less savings is good only for the ISO: the first term is the part of the gain that prosumers keep.
 
@@ -127,22 +132,22 @@ We call the right side the **certificate** of $\pi$.
 
 **What the ISO can see.** Of the two parts of the certificate, meters bound only the first.
 
-**Lemma 1.** The savings of prosumer $i$ are at most the average of $T_{\text{old}}(g_i)-\text{bill}_i$, today's bill for the readings that the meter shows minus the actual bill.
+**Lemma 1.** Let $\text{base}_i$ be the bill (1b) of the base tariff for the readings that the meter shows. The savings of prosumer $i$ are at most the average of $\text{base}_i-\text{bill}_i$.
 
 **Proof.**
-1. The prosumer could use its battery and car in the same way under today's tariff. It would then have the same readings and the same wear.
-2. This would cost it $T_{\text{old}}(g_i)+w_i$, and its best plan under today's tariff costs at most this: $C_i^{\text{old}}\le T_{\text{old}}(g_i)+w_i$.
+1. On the base tariff, the prosumer could use its battery and car in the same way. It would then have the same readings, the same wear, and also the same baseline, because the baseline is a fit of the readings.
+2. This would cost it $\text{base}_i+w_i$, and its best plan on the base tariff costs at most this: $C_i^{\text{old}}\le\text{base}_i+w_i$.
 3. Its cost now is $C_i(\pi)=\text{bill}_i+w_i$. Subtract. The wear cancels. $\blacksquare$
 
 **The waste cannot be bounded from meters alone,** because it depends on batteries that the ISO does not know. We looked for a bound that assumes the largest battery on the market for everybody. It also needs the consumption of each hour, which a battery hides. We dropped it. The ISO uses an **estimate** instead: savings from Lemma 1, and waste for typical batteries. Theorem 5(c) says what an error of this estimate costs.
 
 ## 5. What a prosumer does: the adjusted price with buying and selling
 
-**In words.** Today's reading is billed today and moves later baselines. With buying and selling prices, the old result still holds: the best plan is also the best plan at changed prices without any baseline. The condition is that the posted difference between buying and selling price lies between zero and today's difference.
+**In words.** Every reading is billed at once and also moves later baselines. With two prices, the old result still holds: the best plan is also the best plan at changed prices without any baseline. The condition is that the gap between what the ISO charges and what it pays is at most the gap of the base tariff.
 
 **Why the condition is needed.** A higher baseline costs $T_{\text{old}}(\hat n)-T_{\text{new}}(\hat n)$. As a function of $\hat n$, this has slope $\mu_0-\mu$ below zero and $p_0-\lambda$ above zero. The function is convex only if the slope does not fall at zero, so $p_0-\lambda\ge\mu_0-\mu$. This says $\lambda-\mu\le p_0-\mu_0$.
 
-**Example.** Today's difference is $0.64-0.48=0.16$. With posted prices 1.00 and 0.90, the slopes are $0.48-0.90=-0.42$ and $0.64-1.00=-0.36$. The slope rises, so the function is convex. With 1.00 and 0.70, they are $-0.22$ and $-0.36$. The slope falls, and a prosumer can gain by jumping between two very different baselines.
+**Example.** The gap of the base tariff is $0.64-0.48=0.16$. With posted prices 1.00 and 0.90, the slopes are $0.48-0.90=-0.42$ and $0.64-1.00=-0.36$. The slope rises, so the function is convex. With 1.00 and 0.70, they are $-0.22$ and $-0.36$. The slope falls, and a prosumer can gain by jumping between two very different baselines.
 
 **Setting.** The prosumer is on one tariff of the program for days $j=1,\dots,R$, and knows prices in advance. $g^j$ and $\hat n^j$ are vectors with one entry per step. Every baseline depends linearly on earlier readings, plus a part that the prosumer cannot influence:
 $$\hat n^d=f^d+\sum_{j<d}B^d_j\,g^j .\tag{3}$$
@@ -244,10 +249,10 @@ $$\text{recompute if}\quad\text{cert}(\pi_k,\theta)>\text{cert}(\pi_k,\theta_k)+
 
 **The earlier result.** Gerstgrasser and Parkes (2023, Theorem 1) study a leader that learns against followers that always give their best response. A **query oracle** is a way to compute this best response only by asking the leader questions of the form "what would you do in this situation?". They show: if the followers use a query oracle, then the leader's learning problem is a POMDP, a decision problem in which one agent sees only a part of the state. One episode first contains all questions, without any reward, and then one play of the game. The leader must answer the questions exactly as it would act in the game.
 
-**What changes with continuous states.** The weather and the shortage can take infinitely many values. A prosumer cannot ask the ISO infinitely many questions. Our ISO therefore posts price functions of a simple form: for each half hour, the price is given at 5 weather points and 6 shortage points, and is linear between them.
+**What changes with continuous states.** The weather and the shortage can take infinitely many values. A prosumer cannot ask the ISO infinitely many questions. Our ISO therefore posts price functions of a simple form: for each half hour, the price is given at 5 weather points and 6 shortage points, and is interpolated between them.
 
 **Proposition 1.** Assume:
-- For each half hour, prices are linear between a fixed, known set of points.
+- For each half hour, prices are interpolated between a fixed, known set of points.
 - There are finitely many places in the market, and each place can be empty. In each month, a place changes what it owns with known probabilities that depend only on what it owns now.
 - The ISO's prices and menu depend only on the public state and on a public signal about the population with finitely many values. They do not depend on earlier readings in any other way.
 - Prosumers give exact best responses.
@@ -272,7 +277,7 @@ Then the theorem applies to the changing game: the ISO's problem is a POMDP, wit
 3. Add up over the day: $|C(b)-\tilde C(b)|\le\delta E$ for every plan $b$.
 4. So $C(\tilde b)\le\tilde C(\tilde b)+\delta E\le\tilde C(b^\star)+\delta E\le C(b^\star)+2\delta E$. The middle step holds because $\tilde b$ is best at the wrong prices. $\blacksquare$
 
-**Together with Theorem 1:** such a prosumer pays at most $2\delta E$ per day more than today.
+**Together with Theorem 1:** such a prosumer pays at most $2\delta E$ per day more than on the base tariff.
 
 **What follows.** One policy can be trained for many populations. In a simulator, the certificate tells how much is lost when the real population has moved away from what the policy was trained for. **What does not follow:** that a learning algorithm finds the best policy.
 

@@ -1,21 +1,25 @@
 """
 The ISO in the continuous game: how it finds a tariff, and how a tariff is judged (README.md).
 
-Design works with expected values (game.expected_supply), without random paths for the grid. Judging uses long
-random paths. Both are independent of the number of prosumers, except for their best responses.
+All gains are measured against the base tariff: fixed prices with the same quadratic penalty (game.BASE). It is
+always open to every prosumer. Design works with expected values (game.expected_supply). Judging uses long
+random paths.
 """
 
 from dataclasses import replace
 
 import numpy as np
 
-from research.s2_continuous_game.game import (M0, P0, PU, PW, U, VOLL, X, Policy, crowd, expected_supply,
-                                              measured_supply, memory, net_mean)
+from research.s2_continuous_game.game import (BASE, C0, GAP_MAX, GAP_MIN, P0, PU, PW, U, UNSERVED, VOLL, X,
+                                              Policy, crowd, demand, expected_supply, grow, measured_supply,
+                                              memory, net_mean)
 from research.s2_continuous_game.planner import best_plan, planner
 from research.s2_continuous_game.prosumers import T
 
 SIZES = np.array([5.0, 10.0, 13.5])
-MARGIN = 0.9                            # unserved energy that the ISO aims at, as a share of the reference
+MARGIN = 0.9                            # the ISO aims at 90% of the allowed unserved energy
+GAPS = (GAP_MIN, 0.08, GAP_MAX)         # differences between what it charges and pays that the design tries
+TOP = 1e5                               # largest weight of unserved energy
 
 
 def typical(p, seed=0):
@@ -29,39 +33,53 @@ def typical(p, seed=0):
                    load=p.load * more[:, None])
 
 
-def reference(mkt, p, path=None):
-    """Everybody on the reference tariff: use, expected supply, and on ``path`` costs and measured supply."""
-    r = crowd(path or mkt, p, path=path is not None)
+def base(mkt, p, path=None, frozen=None):
+    """Everybody on the base tariff, with power plants that have grown to the demand (game.grow).
+    dict: the answers of the prosumers, ``mem`` to play them again, ``mkt`` the grown market, ``supply``
+    (expected), and on ``path`` the costs and ``measured`` supply."""
+    mem = memory(p)
+    if frozen is not None:
+        mem.fit[frozen] = 0.0
+    r = crowd(path or mkt, p, BASE, mem, frozen=frozen, path=path is not None)
     trade = net_mean(p)[:, :, None] + r["use"].sum(0)
-    s = expected_supply(mkt, trade)
-    out = dict(r, supply=s)
+    big = grow(mkt, p, trade)
+    out = dict(r, mem=mem, mkt=big, trade=trade, supply=expected_supply(big, trade), frozen=frozen)
     if path is not None:
-        out["measured"] = measured_supply(path, r["trade"][0], s["plan"])
+        out["measured"] = measured_supply(replace(path, fleet=big.fleet), r["trade"][0], out["supply"]["plan"])
     return out
 
 
-def caution(mkt, trade, limit, path, total, top=3000.0):
-    """Smallest weight of unserved energy in the generation plan with at most ``limit`` kWh per day on a long
-    path. trade [T, X, U]: mean trade, from which the ISO makes its plan. total [D, T]: trade on the path."""
+def played(path, p, pol, mem, ref, join, frozen=None):
+    """(answers to ``pol``, total trade [D, T] on the path) when the prosumers ``join`` take the new tariff and
+    the others stay on the base tariff. mem: memory of the search for pol."""
+    side = join.astype(int)
+    a = crowd(path, p, pol, mem, rounds=1, damp=0.0, frozen=frozen, bucket=side, nb=2)
+    b = crowd(path, p, BASE, ref["mem"], rounds=1, damp=0.0, frozen=ref["frozen"], bucket=side, nb=2)
+    return a, a["trade"][1] + b["trade"][0]
+
+
+def weight(mkt, trade, limit, path, total):
+    """Smallest weight of unserved energy in the generation plan, at least its true cost, with at most
+    ``limit`` kWh per day unserved on a long path: the weight rises until the limit holds.
+    trade [T, X, U]: mean trade, from which the ISO makes its plan. total [D, T]: trade on the path."""
+    path = replace(path, fleet=mkt.fleet)
     lost = lambda g: measured_supply(path, total, expected_supply(mkt, trade, g)["plan"])["eue"]
     if lost(VOLL) <= limit:
         return VOLL
-    lo, hi = VOLL, top
+    lo, hi = VOLL, TOP
     if lost(hi) > limit:
-        return top
+        return TOP
     while hi / lo > 1.05:
         mid = (lo * hi) ** 0.5
         lo, hi = (lo, mid) if lost(mid) <= limit else (mid, hi)
     return hi
 
 
-def secure(mkt, long, p, pol, mem, ref_use, join, limit):
+def secure(mkt, long, p, pol, mem, ref, join):
     """``pol`` with a generation plan that keeps unserved energy on the path ``long`` below the limit."""
-    side = join.astype(int)
-    b = crowd(long, p, pol, mem, rounds=1, damp=0.0, bucket=side, nb=2)
-    stay = crowd(long, p, bucket=side, nb=2)["trade"][0]
-    trade = net_mean(p)[:, :, None] + ref_use[~join].sum(0) + b["use"][join].sum(0)
-    return replace(pol, guard=caution(mkt, trade, limit, long, b["trade"][1] + stay))
+    a, total = played(long, p, pol, mem, ref, join)
+    trade = net_mean(p)[:, :, None] + ref["use"][~join].sum(0) + a["use"][join].sum(0)
+    return replace(pol, guard=weight(mkt, trade, MARGIN * UNSERVED * demand(mkt, p), long, total))
 
 
 def same_level(lam):
@@ -76,17 +94,17 @@ def track(mkt, p, c, target, rounds=30, step=0.7, start=None, who=None, mem=None
     every public state: where they use more, the price rises. One unit of price moves a prosumer by about
     1/c, so the step is scaled with the number of prosumers over c. level: see ``same_level``."""
     who = np.flatnonzero((p.cap > 0) | (p.ev > 0)) if who is None else who
-    pull = who.size / max(c, 0.05)
+    pull = who.size / c
     lam = -target / pull if start is None else start
     mem = memory(p) if mem is None else mem
-    weight = PW[:, None] * PU
+    share = PW[:, None] * PU
     best, keep, miss = np.inf, lam, []
     for k in range(rounds):
         lam = same_level(lam) if level else lam
-        pol = Policy(lam + P0, lam + P0, c)
+        pol = Policy(lam + P0, lam + P0 - GAP_MIN, c)
         use = crowd(mkt, p, pol, mem, rounds=1, damp=0.3, who=who, path=False)["use"].sum(0)
         err = use - target
-        miss.append(float((np.abs(err) * weight).sum() / who.size))
+        miss.append(float((np.abs(err) * share).sum() / who.size))
         if miss[-1] < best:
             best, keep = miss[-1], lam
         lam = lam + step * err / pull
@@ -94,9 +112,9 @@ def track(mkt, p, c, target, rounds=30, step=0.7, start=None, who=None, mem=None
 
 
 def fee(mkt, p, pol, ref, ans, fees=True, points=24):
-    """The flat discount m with the highest ISO profit. ref, ans: crowd() on the same path for the reference
-    tariff and for ``pol``. The savings of the prosumers decide who takes part. Returns (policy, who takes
-    part, profit per day)."""
+    """The flat discount m with the highest ISO profit. ref, ans: answers on the same path to the base tariff and
+    to ``pol``. The savings of the prosumers decide who takes part. Returns (policy, who takes part, profit per
+    day)."""
     gain = ref["cost"] - ans["cost"]                        # without m
     net = net_mean(p)[:, :, None]
     values = np.unique(np.append(np.quantile(gain, np.linspace(0, 1, points)), 0.0))
@@ -113,13 +131,13 @@ def fee(mkt, p, pol, ref, ans, fees=True, points=24):
     return best[1], best[2], best[0]
 
 
-def design(mkt, short, know, long, p, c=0.2, steps=2, rounds=30, fees=True, record=None, safe=True, start=None,
-           level=False):
+def design(mkt, short, know, long, p, c=C0, steps=2, rounds=30, fees=True, safe=True, start=None, level=False,
+           gaps=GAPS):
     """Prices, flat discount and generation plan for the population p, without RL. Paths: short for the linear
-    program, know (a few years) for bills, long (many years) for unserved energy. record: unserved energy per
-    day under the reference tariff, from the ISO's records."""
-    ref = reference(mkt, p, know)
-    limit = MARGIN * (ref["supply"]["eue"] if record is None else record)
+    program, know (a few years) for bills, long (many years) for unserved energy. The ISO also chooses by how
+    much it pays less than it charges (``gaps``)."""
+    ref = base(mkt, p, know)
+    mkt, short = ref["mkt"], replace(short, fleet=ref["mkt"].fleet)
     able = (p.cap > 0) | (p.ev > 0)
     join, lam, best, mem = able.copy(), start, None, None
     for k in range(steps):
@@ -129,42 +147,50 @@ def design(mkt, short, know, long, p, c=0.2, steps=2, rounds=30, fees=True, reco
             break
         if k == 0:
             goal = best_plan(mkt, q, short)
-        else:                                               # the others stay on the reference tariff
+        else:                                               # the others stay on the base tariff
             goal = planner(mkt, q, plan, ref["use"][off].sum(0))
-        lam, miss, mem = track(mkt, p, c, goal["use"], rounds if k == 0 else 12, start=lam,
-                               who=np.flatnonzero(join & able), mem=mem, level=level)
-        pol = Policy(lam + P0, lam + P0, c)
-        found = mem.copy()                                  # as careful as in judge(), or the fee is wrong
-        ans = crowd(know, p, pol, found, rounds=12)
-        pol, member, profit = fee(mkt, p, pol, ref, ans, fees)
-        trade = net_mean(p)[:, :, None] + ref["use"][~member].sum(0) + ans["use"][member].sum(0)
-        if best is None or profit > best[0]:
-            best = profit, pol, member, found
-        plan, join = expected_supply(mkt, trade)["plan"], member & able
-    return secure(mkt, long, p, best[1], best[3], ref["use"], best[2], limit) if safe else best[1]
+        lam, _, mem = track(mkt, p, c, goal["use"], rounds if k == 0 else 12, start=lam,
+                            who=np.flatnonzero(join & able), mem=mem, level=level)
+        for gap in gaps:
+            found = mem.copy()                              # as careful as in judge(), or the fee is wrong
+            pol = Policy(lam + P0, lam + P0 - gap, c)
+            ans = crowd(know, p, pol, found)
+            pol, member, profit = fee(mkt, p, pol, ref, ans, fees)
+            if best is None or profit > best[0]:
+                use = ref["use"][~member].sum(0) + ans["use"][member].sum(0)
+                best = profit, pol, member, found, net_mean(p)[:, :, None] + use
+        plan, join = expected_supply(mkt, best[4])["plan"], best[2] & able
+    return secure(mkt, long, p, best[1], best[3], ref, best[2]) if safe else best[1]
 
 
-def judge(mkt, know, test, p, pol, ref, mem=None, frozen=None, stay=None):
-    """Judge a tariff on the path ``test``. Prosumers choose their tariff from what they expect (path ``know``).
-    ref: (reference on know, reference on test). stay [N]: must keep the reference tariff.
-    Per prosumer and day, compared with the reference."""
-    mem = memory(p) if mem is None else mem
-    a = crowd(know, p, pol, mem, rounds=12, frozen=frozen)
+def judge(know, test, p, pol, ref, frozen=None, stay=None, forecast=None):
+    """Judge a tariff on the path ``test``. Prosumers choose between it and the base tariff from what they expect
+    (path ``know``). ref: (base on know, base on test). frozen [N]: baseline not yet updated. stay [N]: must keep
+    the base tariff. forecast [T, X, U]: mean trade that the ISO knows from past meter readings, default the
+    present one (if nothing changes, the past shows it). Returns (numbers per prosumer and day compared with the
+    base tariff, the present mean trade)."""
+    mkt, mem = ref[1]["mkt"], memory(p)
+    if frozen is not None:
+        mem.fit[frozen] = 0.0
+    a = crowd(know, p, pol, mem, frozen=frozen)
     join = np.ones(p.n, bool) if pol.forced else ref[0]["cost"] - a["cost"] + pol.m > 1e-9
     if stay is not None:
         join &= ~stay
-    b = crowd(test, p, pol, mem, rounds=1, damp=0.0, frozen=frozen, bucket=join.astype(int), nb=2)
     r = ref[1]
-    trade = b["trade"][1] + crowd(test, p, bucket=join.astype(int), nb=2)["trade"][0]
-    s = expected_supply(mkt, net_mean(p)[:, :, None] + r["use"][~join].sum(0) + b["use"][join].sum(0), pol.guard)
-    s = measured_supply(test, trade, s["plan"])
-    cost = np.where(join, b["cost"] - pol.m, r["cost"])
-    bill = np.where(join, b["bill"] - pol.m, r["bill"])
-    wear = np.where(join, b["wear"], r["wear"])
-    n, now = p.n, r["measured"]
-    save = r["cost"] - cost
+    b, total = played(test, p, pol, mem, r, join, frozen)
+    trade = net_mean(p)[:, :, None] + r["use"][~join].sum(0) + b["use"][join].sum(0)
+    plan = expected_supply(mkt, trade if forecast is None else forecast, pol.guard)["plan"]
+    s = measured_supply(replace(test, fleet=mkt.fleet), total, plan)
+    pick = lambda k: np.where(join, b[k], r[k])
+    cost, bill, wear = pick("cost") - pol.m * join, pick("bill") - pol.m * join, pick("wear")
+    n, now, save = p.n, r["measured"], r["cost"] - cost
+    only = (p.kw == 0) & (p.cap > 0)
     return dict(profit=(bill.sum() - s["cost"] - r["bill"].sum() + now["cost"]) / n, saving=float(save.mean()),
                 grid=(now["cost"] + r["wear"].sum() - s["cost"] - wear.sum()) / n, joined=float(join.mean()),
-                worse=float((save < -0.02).mean()), eue=s["eue"], eue_ref=now["eue"], hours=s["hours"],
-                hours_ref=now["hours"], imitation=float(np.abs(b["seen"][join, 1]).mean()) if join.any() else 0.0,
-                fee=-pol.m, guard=pol.guard, low=float(pol.lam.min()), high=float(pol.lam.max()))
+                worse=float((save < -0.02).mean()), eue=s["eue"] / demand(mkt, p), eue_base=now["eue"] / demand(mkt, p),
+                hours=s["hours"], hours_base=now["hours"],
+                imitation=float(np.abs(b["seen"][join, 1]).mean()) if join.any() else 0.0,
+                sold_battery_only=float(pick("sold")[only].mean()) if only.any() else 0.0,
+                sold_panels=float(pick("sold")[p.kw > 0].mean()) if (p.kw > 0).any() else 0.0,
+                fee=-pol.m, gap=float((pol.lam - pol.mu).mean()), weight=pol.guard, fleet=mkt.fleet / mkt.peak,
+                low=float(pol.lam.min()), high=float(pol.lam.max())), trade

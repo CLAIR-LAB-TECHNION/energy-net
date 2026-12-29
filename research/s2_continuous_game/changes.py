@@ -7,8 +7,12 @@ Experiment 2, sudden changes (README.md): when must the ISO compute its tariff a
 
 Before a month starts, some prosumers change: a new electric car, new panels, or somebody moves out and a new
 prosumer moves in. In the month of a change, a new car is not yet in the baseline, and a new prosumer is still
-on the reference tariff. The ISO knows a month only when it is over, so a tariff designed for the population of
+on the base tariff. The ISO knows a month only when it is over, so a tariff designed for the population of
 month d can be used from month d+1.
+
+Nobody tells the ISO who bought what. The power plants grow with the real demand (game.grow), but the ISO plans
+their use from the meter readings of the month before. If more than the allowed 0.002% of all energy was not
+served in a month, the weight of unserved energy in its plan rises, the more the larger the failure (``raised``).
 
 Every design is judged in every later month. The rules of the table then only pick from these results, so they
 are compared on exactly the same months.
@@ -24,9 +28,8 @@ import numpy as np
 
 from energy_net.market.population import household_load_shape
 from research.s2_continuous_game import iso
-from research.s2_continuous_game.game import SHIFT, T, demand, draw, make, memory
+from research.s2_continuous_game.game import C0, SHIFT, T, UNSERVED, VOLL, draw, make
 from research.s2_continuous_game.planner import cheapest
-from research.s2_continuous_game.run import C
 
 OUT = Path(__file__).parent / "results"
 CAR = 10.0                              # kWh per day charged at home
@@ -73,13 +76,10 @@ def history(seed, p, months, scenario):
     return out
 
 
-def month(mkt, know, test, p, kinds, pol, ref):
-    """Judge a tariff in one month. New cars: the baseline is still the old one. New people: not yet in."""
-    mem = memory(p)
-    frozen = kinds == "car"
-    mem.fit[frozen] = 0.0
-    r = iso.judge(mkt, know, test, p, pol, ref, mem, frozen, stay=kinds == "move")
-    return {k: round(float(v), 6) for k, v in r.items()}
+def raised(w, share):
+    """Weight of unserved energy for the next month. With 5% unserved, 2,500 times the limit, it becomes 100 times
+    as large at once. Below the limit it falls slowly, but never below the true cost."""
+    return float(np.clip(w * np.clip(share / UNSERVED, 0.8, 100.0), VOLL, iso.TOP))
 
 
 def case(seed, n, months, scenario, years):
@@ -87,24 +87,32 @@ def case(seed, n, months, scenario, years):
     mkt, p = make(seed, n)
     short, know = mkt.path(100 + seed, 120), mkt.path(200 + seed, 365)
     long, test = mkt.path(300 + seed, years * 365), mkt.path(400 + seed, years * 365)
-    past, designs, judged, bounds, last = history(seed, p, months, scenario), {}, [], [], None
+    past, judged, bounds, last = history(seed, p, months, scenario), [], [], None
+    designs, weights, seen = {}, {}, {}                     # per design: tariff, present weight, last readings
     for k, (q, kinds) in enumerate(past):
-        ref = iso.reference(mkt, q, know), iso.reference(mkt, q, test)
-        near = iso.reference(mkt, q, short)
-        bounds.append((near["measured"]["cost"] + near["wear"].sum() - cheapest(short, q)[0]) / n)
+        car = kinds == "car"
+        ref = iso.base(mkt, q, know, car), iso.base(mkt, q, test, car)
+        mkt = ref[1]["mkt"]                                 # power plants never shrink
+        near, near_mkt = iso.base(mkt, q, short), replace(short, fleet=mkt.fleet)
+        bounds.append((near["measured"]["cost"] + near["wear"].sum() - cheapest(near_mkt, q)[0]) / n)
         if k == 0 or (kinds != "").any():
-            last = iso.design(mkt, short, know, long, iso.typical(q, seed), C, rounds=30 if last is None else 12,
-                              start=None if last is None else last.lam - iso.P0, record=ref[0]["supply"]["eue"])
-            designs[k] = last
+            last = iso.design(mkt, short, know, long, iso.typical(q, seed), C0, rounds=30 if last is None else 12,
+                              start=None if last is None else last.lam - iso.P0)
+            designs[k], weights[k] = last, last.guard
         for d, pol in designs.items():
-            judged.append([d, k, month(mkt, know, test, q, kinds, pol, ref)])
-        print(f"month {k}: {int((kinds != '').sum())} changes, {time.time() - start:.0f} s", flush=True)
+            out, seen[d] = iso.judge(know, test, q, replace(pol, guard=weights[d]), ref, car, kinds == "move",
+                                     seen.get(d))
+            judged.append([d, k, {a: round(float(b), 7) for a, b in out.items()}])
+            weights[d] = raised(weights[d], out["eue"])
+        print(f"month {k}: {int((kinds != '').sum())} changes, plants {mkt.fleet / mkt.peak:.2f}, "
+              f"{time.time() - start:.0f} s", flush=True)
     return dict(key=[seed, n, months, scenario], bounds=bounds, judged=judged, seconds=time.time() - start,
                 kinds=[[str(x) for x in kinds if x] for _, kinds in past])
 
 
 def far(seed, n, what, x, years):
-    """A tariff designed for the present population, used for another one, against a new design."""
+    """A tariff designed for the present population, used for another one, against a new design. The ISO knows
+    the meter readings of the new population, and the power plants have grown to its demand."""
     mkt, p = make(seed, n)
     short, know = mkt.path(100 + seed, 120), mkt.path(200 + seed, 365)
     long, test = mkt.path(300 + seed, years * 365), mkt.path(400 + seed, years * 365)
@@ -115,14 +123,12 @@ def far(seed, n, what, x, years):
     else:                                                   # the ISO hears that batteries grow
         q, guess = replace(p, cap=x * p.cap), replace(guess, cap=x * guess.cap)
     out, start = dict(key=[seed, n, what, x]), time.time()
-    ref = iso.reference(mkt, q, know), iso.reference(mkt, q, test)
-    near = iso.reference(mkt, q, short)
-    out["bound"] = (near["measured"]["cost"] + near["wear"].sum() - cheapest(short, q)[0]) / n
-    for name, belief, real in (("old", iso.typical(p, seed), p), ("new", guess, q)):
-        record = iso.reference(mkt, real)["supply"]["eue"]
-        pol = iso.design(mkt, short, know, long, belief, C, record=record)
-        out[name] = {k: float(v) for k, v in iso.judge(mkt, know, test, q, pol, ref).items()}
-        out[name]["eue_share"] = out[name]["eue"] / demand(mkt, q)
+    ref = iso.base(mkt, q, know), iso.base(mkt, q, test)
+    near, big = iso.base(mkt, q, short), replace(short, fleet=ref[1]["mkt"].fleet)
+    out["bound"] = (near["measured"]["cost"] + near["wear"].sum() - cheapest(big, q)[0]) / n
+    for name, belief in (("old", iso.typical(p, seed)), ("new", guess)):
+        pol = iso.design(mkt, short, know, long, belief, C0)
+        out[name] = {k: float(v) for k, v in iso.judge(know, test, q, pol, ref)[0].items()}
     return dict(out, seconds=time.time() - start)
 
 
@@ -146,7 +152,8 @@ def follow(r, rule, value):
                 now = new
             start = cert(now, k - 1)
         rows.append(dict(j[now, k], cert=cert(now, k)))
-    return {a: float(np.mean([x[a] for x in rows])) for a in rows[0]}, count
+    out = {a: float(np.mean([x[a] for x in rows])) for a in rows[0]}
+    return dict(out, worst=max(x["eue"] for x in rows)), count
 
 
 RULES = [("never", 0), ("every", 6), ("every", 3), ("every", 1), ("threshold", 0.02), ("threshold", 0.05),
@@ -165,7 +172,7 @@ def table(rows, distance):
         lines += [f"## {scenario.capitalize()}: {n} prosumers, {months} months, {len(here)} markets", "",
                   f"Changes per market: {', '.join(str(sum(map(len, r['kinds']))) for r in here)}. Per prosumer and day.",
                   "", "| New design | ISO earns more | against every month (95% interval) | Prosumers save | Certificate | "
-                  "Pay more | Unserved energy (reference = 1) | Designs |", "|---|---|---|---|---|---|---|---|"]
+                  "Pay more | Unserved energy (limit 0.0020%) | Worst month | Designs |", "|---|---|---|---|---|---|---|---|---|"]
         best = np.array([follow(r, "every", 1)[0]["profit"] for r in here])
         for rule, value in RULES:
             x = [follow(r, rule, value) for r in here]
@@ -175,13 +182,13 @@ def table(rows, distance):
                 rule, f"certificate grew by {value}")
             lines.append(f"| {name} | {f('profit').mean():.3f} | {d.mean():+.3f} ± {half(d):.3f} | "
                          f"{f('saving').mean():.2f} | {f('cert').mean():.2f} | {100 * f('worse').mean():.0f}% | "
-                         f"{f('eue').sum() / f('eue_ref').sum():.2f} | {np.mean([a[1] for a in x]):.1f} |")
+                         f"{100 * f('eue').mean():.4f}% | {100 * f('worst').max():.4f}% | {np.mean([a[1] for a in x]):.1f} |")
         lines.append("")
     for n in sorted({r["key"][1] for r in distance}):
         lines += [f"## How far can the population move? {n} prosumers", "",
                   "One tariff for the present population (no cars, batteries times 1), used for other populations.", "",
                   "| Population | ISO earns more, old tariff | new design | gain (95% interval) | Certificate, old | "
-                  "Unserved energy, old (reference = 1) | new |", "|---|---|---|---|---|---|---|"]
+                  "Unserved energy, old (limit 0.0020%) | new |", "|---|---|---|---|---|---|---|"]
         for what, x in FAR:
             here = [r for r in distance if r["key"][1] == n and r["key"][2:] == [what, x]]
             if not here:
@@ -189,10 +196,10 @@ def table(rows, distance):
             f = lambda who, k: np.array([r[who][k] for r in here])
             d = f("new", "profit") - f("old", "profit")
             cert = np.mean([r["old"]["saving"] + r["bound"] - r["old"]["grid"] for r in here])
-            eue = lambda who: f(who, "eue").sum() / f(who, "eue_ref").sum()
+            eue = lambda who: 100 * f(who, "eue").mean()
             lines.append(f"| {f'{x:.0%} have a car' if what == 'cars' else f'batteries times {x:g}'} | "
                          f"{f('old', 'profit').mean():.2f} | {f('new', 'profit').mean():.2f} | {d.mean():+.2f} ± "
-                         f"{half(d):.2f} | {cert:.2f} | {eue('old'):.2f} | {eue('new'):.2f} |")
+                         f"{half(d):.2f} | {cert:.2f} | {eue('old'):.4f}% | {eue('new'):.4f}% |")
         lines.append("")
     return lines
 
