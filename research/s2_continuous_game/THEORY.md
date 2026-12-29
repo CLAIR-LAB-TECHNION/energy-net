@@ -13,7 +13,7 @@ The parts follow the "Formal Analysis" section of the CLAIR template: is there a
 - The **shortage** says how much more energy than usual is needed right now, because power plants fail or because customers outside our program use more. It can take any value, in percent of the highest usual demand (the peak). It is usually within 3% of zero, and rarely above 10%. *Example:* the peak is 100 kWh per half hour. A plant that delivers 12 kWh fails. The shortage is 12%, and the ISO has to find 12 kWh elsewhere: from its spare plan, from reserves, or from batteries. What is still missing is not served.
 - A **slope** of a function is its change per extra unit. At a corner, where the left and the right slope differ, we call every number between them a slope. In the literature this is a subgradient.
 
-An independent check of a first draft found several missing conditions. They are now stated. The changes of 29 December (base tariff with penalty, Lemma 3, the new Proposition 1) have not been checked independently yet.
+An independent check of a first draft found several missing conditions. They are now stated. A second check, after the change to a base tariff with penalty, found more of them. They are stated too.
 
 ## 1. The game and its symbols
 
@@ -41,7 +41,7 @@ minus $m$ once per day. On the **base tariff**, the bill of one step is
 $$T_{\text{old}}(g)+\tfrac{c_0}2(g-\hat n)^2 ,\qquad c_0=0.2 .\tag{1b}$$
 This is (1) with the base prices as posted prices, $c=c_0$ and $m=0$. Every prosumer chooses once a month between the new tariff and the base tariff. This is a choice of contract. Both contracts contain the penalty.
 
-**Averages.** All costs, bills and profits below are expected values per day. Two costs matter for prosumer $i$:
+**Averages.** All costs, bills and profits below are expected values per day over the whole program. The policy $\pi$ is fixed for the whole program, and every prosumer knows it from the start. Two costs matter for prosumer $i$:
 - $C_i(\pi)$: its cost (bills plus wear) with its best response to $\pi$,
 - $C_i^{\text{old}}$: its cost with its best response to the base tariff.
 
@@ -61,17 +61,19 @@ This is (1) with the base prices as posted prices, $c=c_0$ and $m=0$. Every pros
 3. The best plan costs at most as much as this plan. This is the first claim.
 4. A plan that costs at most $\varepsilon$ more than the best one costs at most $C_i^{\text{old}}+\varepsilon$. $\blacksquare$
 
+**The baseline comes along.** The proof uses a prosumer that is on the base tariff from the start. A prosumer that spends months on the new tariff changes its readings, and with them its baseline. If it then returns to the base tariff, its old baseline can make the base tariff more expensive for a while. In a test this was up to 0.10 per day. For a fixed policy this is no problem, because the prosumer knows it before it joins. **But if the ISO changes its tariff later, protection holds only again from a fresh start.** One way to repair this is to fit the baseline of the base tariff only to months on the base tariff.
+
 **What it does not say.** It speaks about expected cost (bills plus wear). In a single unlucky month, a prosumer on the new tariff can pay more than it would have paid on the base tariff. It does not protect a prosumer that plans badly by more than $\varepsilon$. And it says nothing about unserved energy. This is the second half of safety:
 
-### Reliability: more planned generation repairs it, whatever the prices are
+### Reliability: more planned generation repairs it, if the power plants are large enough
 
 **Why this is needed.** Our tariff makes the load flatter. The cheapest generation plan then keeps less spare capacity, and in the first experiments much more energy went unserved than before, in one market more than ten times as much. The prices were not the problem. The plan was.
 
-**In words.** The ISO chooses its plan by weighing costs against unserved energy. If it gives unserved energy a higher weight, it plans more, and never less energy is served. So for any prices, the ISO can raise this weight until the limit is met.
+**In words.** The ISO chooses its plan by weighing costs against unserved energy. If it gives unserved energy a higher weight, it plans more, and never less energy is served. So for any prices, the ISO can raise this weight until the limit is met, provided that the power plants are large enough to meet it at all.
 
 **Setting.** Fix the prices, and with them the distribution of the load. A plan $D$ costs $f(D)$ (fuel and reserves) and leaves $u(D)$ kWh unserved on average. With the **caution** $\gamma$ (money per kWh), the ISO chooses a plan $D_\gamma$ that minimizes $f(D)+\gamma\,u(D)$.
 
-**Lemma 2.** If $\gamma_2>\gamma_1$, then $u(D_{\gamma_2})\le u(D_{\gamma_1})$. If some plan serves everybody at all times at a finite cost, then $u(D_\gamma)$ goes to 0 when $\gamma$ grows.
+**Lemma 2.** If $\gamma_2>\gamma_1$, then $u(D_{\gamma_2})\le u(D_{\gamma_1})$. When $\gamma$ grows, $u(D_\gamma)$ falls to $u_{\min}$, the smallest value that any plan reaches.
 
 **Example.** Plan 1 costs 100 and leaves 2 kWh unserved. Plan 2 costs 130 and leaves 0.5. With $\gamma=10$, plan 1 is better ($120$ against $135$). With $\gamma=40$, plan 2 is better ($180$ against $150$).
 
@@ -79,7 +81,10 @@ This is (1) with the base prices as posted prices, $c=c_0$ and $m=0$. Every pros
 1. $D_1$ is best for $\gamma_1$: $f(D_1)+\gamma_1u(D_1)\le f(D_2)+\gamma_1u(D_2)$.
 2. $D_2$ is best for $\gamma_2$: $f(D_2)+\gamma_2u(D_2)\le f(D_1)+\gamma_2u(D_1)$.
 3. Add the two lines. The costs $f$ cancel, and $(\gamma_2-\gamma_1)\,u(D_2)\le(\gamma_2-\gamma_1)\,u(D_1)$. Divide by $\gamma_2-\gamma_1>0$. This is the first claim.
-4. Let $\bar D$ serve everybody. Then $\gamma\,u(D_\gamma)\le f(D_\gamma)+\gamma\,u(D_\gamma)\le f(\bar D)$, because costs are not negative and $u(\bar D)=0$. So $u(D_\gamma)\le f(\bar D)/\gamma$, which goes to 0. $\blacksquare$
+4. Let $\bar D$ be a plan with $u(\bar D)=u_{\min}$. Because $D_\gamma$ is best for $\gamma$: $f(D_\gamma)+\gamma\,u(D_\gamma)\le f(\bar D)+\gamma\,u_{\min}$.
+5. Costs are not negative, so $\gamma\,\big(u(D_\gamma)-u_{\min}\big)\le f(\bar D)$. Divide by $\gamma$. The distance to $u_{\min}$ is at most $f(\bar D)/\gamma$, which goes to 0. $\blacksquare$
+
+**So the limit can be met exactly if $u_{\min}$ is below it.** This depends on the size of the power plants, not on the weight. The code stops at a weight of 100,000 and reports what is left.
 
 **What it does not say.** The ISO finds the caution on simulated days. On other days, or with other prosumers than expected, unserved energy can still be higher. We aim at 90% of the limit on the ISO's days, and measure it on other days.
 
@@ -132,7 +137,7 @@ We call the right side the **certificate** of $\pi$.
 
 **What the ISO can see.** Of the two parts of the certificate, meters bound only the first.
 
-**Lemma 1.** Let $\text{base}_i$ be the bill (1b) of the base tariff for the readings that the meter shows. The savings of prosumer $i$ are at most the average of $\text{base}_i-\text{bill}_i$.
+**Lemma 1.** Let $\text{base}_i$ be the bill (1b) of the base tariff for the readings that the meter shows, with the baseline that is fitted to these same readings. The savings of prosumer $i$ are at most the average of $\text{base}_i-\text{bill}_i$.
 
 **Proof.**
 1. On the base tariff, the prosumer could use its battery and car in the same way. It would then have the same readings, the same wear, and also the same baseline, because the baseline is a fit of the readings.
@@ -143,7 +148,7 @@ We call the right side the **certificate** of $\pi$.
 
 ## 5. What a prosumer does: the adjusted price with buying and selling
 
-**In words.** Every reading is billed at once and also moves later baselines. With two prices, the old result still holds: the best plan is also the best plan at changed prices without any baseline. The condition is that the gap between what the ISO charges and what it pays is at most the gap of the base tariff.
+**In words.** A kWh that is used today has two effects. It is on today's bill, and it changes the baseline, and with it the bills of other days. With two prices, the old result still holds: the best plan is also the best plan at changed prices without any baseline. The condition is that the gap between what the ISO charges and what it pays is at most the gap of the base tariff.
 
 **Why the condition is needed.** A higher baseline costs $T_{\text{old}}(\hat n)-T_{\text{new}}(\hat n)$. As a function of $\hat n$, this has slope $\mu_0-\mu$ below zero and $p_0-\lambda$ above zero. The function is convex only if the slope does not fall at zero, so $p_0-\lambda\ge\mu_0-\mu$. This says $\lambda-\mu\le p_0-\mu_0$.
 
@@ -176,13 +181,13 @@ $$\tilde p^{\,j}=\alpha^j+c\,z^j+\sum_{d>j}(B^d_j)^\top\big(\beta^d-c\,z^d\big).
 
 ### What this means for our baseline rule
 
-**The rule.** The ISO knows the weather $x$ of every day (the share of clear-sky production) and the meter. It never sees what panels really produce. For each prosumer, it fits the daily sums of the meter by
+**The rule.** The ISO knows the weather $x$ of every day (the share of clear-sky production) and the meter. It never sees what panels really produce. For each prosumer with panels, it fits the daily sums of the meter over a long fixed period by
 $$\text{daily sum}\approx L-K\,G\,x ,$$
-where $G$ is what 1 kW of panels produces on a clear day (kWh). The fit gives the usual consumption $L$ (kWh per day) and the estimated panel size $K$ (kW). The baseline of step $t$ is then $L\,\sigma_t-K\,\text{sun}_t\,x$. Here $\sigma_t$ is the share of step $t$ in the first estimate of the hours (the shares add up to 1), and $\text{sun}_t$ is the clear-sky production of 1 kW in step $t$.
+where $G$ is what 1 kW of panels produces on a clear day (kWh). The fit gives the usual consumption $L$ (kWh per day) and the estimated panel size $K$ (kW). For homes that are known to have no panels, $K=0$. The period contains all days, also today and later ones, so in (4) the sum runs over all days $d$ of the period. The proof of Theorem 4 stays the same. The baseline of step $t$ is then $L\,\sigma_t-K\,\text{sun}_t\,x$. Here $\sigma_t$ is the share of step $t$ in the first estimate of the hours (the shares add up to 1), and $\text{sun}_t$ is the clear-sky production of 1 kW in step $t$.
 
 **A battery can change both numbers.** The fit uses only daily sums. A battery that charges on cloudy days and discharges on sunny days makes sunny sums smaller, so the prosumer looks as if it had larger panels. The other way round, it looks as if it had smaller ones.
 
-*Example.* A prosumer uses 12 kWh per day and has 3 kW of panels, with $G=5.8$ kWh. On a cloudy day ($x=0.5$) its sum is $12-8.7=3.3$. On a clear day ($x=1$) it is $12-17.4=-5.4$. Its battery now stores 2 kWh on each cloudy day and gives them back on the next clear day. The sums become 5.3 and $-7.4$. Their difference is 12.7 instead of 8.7, and the ISO estimates $12.7/(0.5\cdot5.8)=4.4$ kW of panels.
+*Example.* A prosumer uses 12 kWh per day and has 3 kW of panels, with $G=5.8$ kWh. On a cloudy day ($x=0.5$) its sum is $12-8.7=3.3$. On a clear day ($x=1$) it is $12-17.4=-5.4$. Its battery now stores 2 kWh on each cloudy day and gives them back on the next clear day. The sums become 5.3 and $-7.4$. Their difference is 12.7 instead of 8.7, and the ISO estimates $12.7/(0.5\cdot5.8)=4.4$ kW of panels. The estimate of the consumption rises too, from 12 to $5.3+4.4\cdot5.8\cdot0.5=18$ kWh per day.
 
 **In the language of Theorem 4,** one more kWh on a day with weather $x$ moves later bills by a value $\varphi(x)$ that is linear in $x$, and the same for all steps of the day. The prosumer adds $\varphi(x)$ to all prices of this day.
 
@@ -195,7 +200,7 @@ where $G$ is what 1 kW of panels produces on a clear day (kWh). The fit gives th
 
 **The condition matters.** If the ISO does not know who has panels, it fits $K$ for everybody. A home with only a battery can then imitate panels as in the example. We compute both cases.
 
-**If the battery carries energy between days,** the average still stays the same in the long run (without losses), but $K$ does not. So with $K=0$ known, only losses can move the baseline, and wasting energy costs money.
+**If the battery carries energy between days,** the average still stays the same in the long run (without losses), but $K$ does not. So with $K=0$ known, only losses can move the baseline. This pays only if a higher baseline is worth more than the wasted energy.
 
 ## 6. When must the ISO recompute its policy?
 
@@ -222,7 +227,7 @@ $$\text{recompute if}\quad\text{cert}(\pi_k,\theta)>\text{cert}(\pi_k,\theta_k)+
 **What it does not say.**
 - It does not promise that a training lowers the certificate. After a bad training, the bound in (a) is large. The ISO should therefore keep the old policy if the new one is not better, and continue from its present certificate.
 - It says nothing about the time between two checks.
-- The number $D$ exists if prices, penalties and the size of a prosumer are bounded, but the worst case is large: a kWh that is not served costs 10 . We measure how much one change moves the certificate in practice.
+- The number $D$ exists if prices, penalties and the size of a prosumer are bounded, but the worst case is large: a kWh that is not served costs 25.6 . We measure how much one change moves the certificate in practice.
 
 ### Set aside: a rule for the best moment to train
 
@@ -254,22 +259,23 @@ $$\text{recompute if}\quad\text{cert}(\pi_k,\theta)>\text{cert}(\pi_k,\theta_k)+
 **Proposition 1.** Assume:
 - For each half hour, prices are interpolated between a fixed, known set of points.
 - There are finitely many places in the market, and each place can be empty. In each month, a place changes what it owns with known probabilities that depend only on what it owns now.
+- Prosumers respond as if the present public signal about the population stayed the same.
 - The ISO's prices and menu depend only on the public state and on a public signal about the population with finitely many values. They do not depend on earlier readings in any other way.
 - Prosumers give exact best responses.
 
-Then the theorem applies to the changing game: the ISO's problem is a POMDP, with what all places own as a part of its hidden state.
+Then the theorem applies to the changing game: the ISO's problem is a POMDP, with what all places own, their contracts and their past readings as a part of its hidden state.
 
 **Proof.**
-1. Add what all places own to the state of the game. By the second assumption, its next value depends only on the present one. So the larger game is again a Markov game.
+1. Add to the state of the game what all places own, their contracts, and the sums of past readings from which the baselines are fitted. By the second assumption, the next state depends only on the present state and the decisions. So the larger game is again a Markov game.
 2. By the first assumption, the whole price function follows from its values at $48\cdot5\cdot6=1{,}440$ points. So a prosumer knows the prices in all situations after 1,440 questions, plus the menu, for each value of the public signal.
 3. With these answers it can compute its best response without further questions. All questions can be asked before the first month, and the answers are kept in the state. This is a query oracle.
 4. During the questions there is no reward, and by the third assumption the ISO answers as it acts later. So the conditions of their Theorem 1 hold. $\blacksquare$
 
 **If prices are not of this simple form,** for example the output of a neural network, a prosumer can still ask at the points and interpolate. The next lemma says what this costs it.
 
-**Lemma 3.** Let a prosumer plan with prices that are wrong by at most $\delta$ in every situation. Let its trade differ from its baseline by at most $E$ kWh per day in total, for every plan it considers, and let the baselines be fixed. Then its plan costs at most $2\delta E$ per day more than its best plan.
+**Lemma 3.** Let a prosumer plan with prices that are wrong by at most $\delta$ in every situation. Let its trade differ from its baseline by at most $E$ kWh per day in total, for every plan it considers. Then its plan costs at most $2\delta E$ per day more than its best plan.
 
-**Example.** Prices are wrong by at most 0.01. A prosumer changes at most 15 kWh per day. It loses at most $2\cdot0.01\cdot15=0.30$ per day.
+**Example.** Prices are wrong by at most 0.01. The trade of a prosumer differs from its baseline by at most 15 kWh per day, added up over all half hours. It loses at most $2\cdot0.01\cdot15=0.30$ per day.
 
 **Proof.** Let $C(b)$ be the true cost of a plan $b$ and $\tilde C(b)$ its cost at the wrong prices. Let $b^\star$ be the best plan, and $\tilde b$ the plan that is best at the wrong prices.
 1. The posted prices enter the bill only through $T_{\text{new}}(g)-T_{\text{new}}(\hat n)$.

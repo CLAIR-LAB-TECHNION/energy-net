@@ -1,6 +1,6 @@
 #!/bin/bash
-# S2, experiment 3: PPO for the ISO against best responses, 100 prosumers per episode, 5 seeds. CPU only.
-# My estimate from small local runs: 10 to 18 hours per task. Submit it after pilot.sbatch has worked.
+# S2, experiment 3: PPO for the ISO against best responses, 60 prosumers per episode, 8 episodes at a time, 5 seeds. CPU only.
+# My estimate from small local runs: 6 to 12 hours per task. Submit it after pilot.sbatch has worked.
 #   mkdir -p logs && sbatch research/s2_continuous_game/slurm/learn.sbatch
 # Results: research/s2_continuous_game/results/ppo/seed*.json, learning curves in seed*.monitor.csv
 #SBATCH --job-name=s2-learn
@@ -18,4 +18,4 @@ conda activate "${CONDA_ENV:-energy-net}"
 python -c "import numba, scipy, clarabel" || { echo "missing: numba, scipy or clarabel"; exit 1; }
 export NUMBA_NUM_THREADS="${SLURM_CPUS_PER_TASK}" OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 export NUMBA_CACHE_DIR="${SLURM_TMPDIR:-/tmp}/numba_${SLURM_JOB_ID}"
-python -u -m research.s2_continuous_game.learn --seed "${SLURM_ARRAY_TASK_ID}" --episodes 4000 --n 100
+python -u -m research.s2_continuous_game.learn --seed "${SLURM_ARRAY_TASK_ID}" --episodes 4000 --n 60 --envs 8

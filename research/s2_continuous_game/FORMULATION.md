@@ -20,7 +20,8 @@ It is not a Dec-POMDP, because the agents do not share one reward. The simulator
 | $e_i$ | $[0,\text{cap}_i]$ | energy in the battery (kWh) |
 | $q_i$ | $[0,10]$ | energy that the car still needs tonight (kWh) |
 | $\theta_i$ | fixed | consumption in each half hour, first estimate of the hours $\sigma_{i,t}$, panels $\text{kW}_i$, battery $\text{cap}_i$, car or not |
-| $(L_i,K_i)$ | fixed point | the ISO's fit of the daily sums: usual consumption (kWh per day) and estimated panels (kW) |
+| $(L_i,K_i)$ | two numbers | the ISO's fit of the daily sums of all past readings: usual consumption (kWh per day) and estimated panels (kW, zero for homes known to have none) |
+| $j_i$ | contract | new tariff or base tariff |
 
 **Actions**
 
@@ -36,7 +37,7 @@ It is not a Dec-POMDP, because the agents do not share one reward. The simulator
 - Shortage signal: $u'=0.95\,u+\sqrt{1-0.95^2}\;\varepsilon$ with $\varepsilon$ standard normal.
 - Battery: $e'=e+0.95\,b$ if $b>0$, and $e'=e+b/0.95$ if $b<0$.
 - Car: $q=10$ at 18:00, $q'=q-a$, and $q=0$ is required at 07:00.
-- Net load: $n_{i,t}=\text{consumption}_{i,t}-\text{kW}_i\cdot\text{sun}_t\cdot x\cdot(1+0.15\,\xi)$ with $\xi$ standard normal, drawn in each step. The meter shows $g_{i,t}=n_{i,t}+b_{i,t}+a_{i,t}$.
+- Net load: $n_{i,t}=\text{consumption}_{i,t}-\text{kW}_i\cdot\text{sun}_t\cdot x\cdot\max(1+0.15\,\xi,0)$ with $\xi$ standard normal, drawn in each step. The meter shows $g_{i,t}=n_{i,t}+b_{i,t}+a_{i,t}$.
 
 **Observations**
 
@@ -60,18 +61,18 @@ $\text{need}=\text{other customers}-\text{large solar plants}\cdot x+\text{shock
 | 0.06 | battery wear per kWh charged and per kWh discharged | low end of rough estimates of 0.03 to 0.08 dollars per stored kWh. One test uses 0.15 |
 | 1.8 | cost of one kWh of reserves, twice the most expensive generator | our choice, no usable data found |
 
-**Constraint of the ISO.** At most 0.002% of all energy may stay unserved. The weight of unserved energy in the generation plan is not fixed. It starts at 25.6 and **rises until the limit holds**:
+**Constraint of the ISO.** At most 0.002% of all energy may stay unserved. The weight of unserved energy in the generation plan is not fixed. It starts at 25.6 and **rises while the limit is broken**, up to 100,000:
 - In a design, it is raised in a long simulation until at most 90% of the limit is unserved (`iso.weight`).
-- In the change experiment, the ISO sees after each month how much was not served. The weight is multiplied by (unserved energy / limit), at most by 100. With 5% unserved it becomes 100 times as large at once (`changes.raised`).
+- In the change experiment, the ISO sees after each month how much was not served. The weight is multiplied by (unserved energy / limit), at most by 100. With 5% unserved it becomes 100 times as large at once. After months below the limit it falls slowly, by up to a factor 0.8 per month, but never below 25.6 (`changes.raised`).
 
-**Power plants** grow with the real demand: $F$ is the smallest size for which the base tariff meets the limit (`game.grow`). Nobody tells the ISO who bought a car or a battery. It makes its plan $D$ from the meter readings of the month before.
+**Power plants** grow with the real demand and never shrink. $F$ starts at the first peak. If the base tariff breaks the limit, $F$ becomes the smallest size that meets it, computed from average behaviour (`game.grow`). All generators together can produce $1.1\,F$, plus $0.1\,F$ of reserves. Nobody tells the ISO who bought a car or a battery. It makes its plan $D$ from the meter readings of the month before. In the month of a change, a new prosumer is still on the base tariff, and a new car is not yet in the baseline.
 
 ## 2. The problem of one prosumer: an average-cost MDP
 
 For a fixed tariff, prosumer $i$ solves
 $$\mathcal M_i=\langle\mathcal S_i,\mathcal A_i,P_i,r_i,\gamma\rangle,\qquad \gamma=1,\qquad \max\ \lim_{D\to\infty}\frac1D\,\mathbb E\sum_{\text{days }1..D}\ \sum_{t=0}^{47}r_i .$$
 - **State** $(t,x,u,e_i,q_i)$, all observed by the prosumer. **Action** $(b_i,a_i)$. Prices are a function of the state, so one prosumer cannot change them.
-- **What is not standard:** the baseline $(L_i,K_i)$ depends on the prosumer's own average behaviour. By Theorem 4 (THEORY.md), the best plan also solves an MDP with a fixed baseline and the reward $r_i-\varphi(x)\,(b_i+a_i)$, where $\varphi(x)=\varphi_0+\varphi_1x$ is the value of one more kWh for later bills. The code searches for $(L_i,K_i,\varphi_0,\varphi_1)$ that fit to the plan they cause.
+- **What is not standard:** the baseline $(L_i,K_i)$ depends on the prosumer's own average behaviour. By Theorem 4 (THEORY.md), the best plan also solves an MDP with a fixed baseline and the reward $r_i-\varphi(x)\,(b_i+a_i)$, where $\varphi(x)=\varphi_0+\varphi_1x$ is the value of one more kWh for later bills. The code starts with a guess for $(L_i,K_i,\varphi_0,\varphi_1)$, computes the best plan, sees which four numbers this plan causes, and moves the guess towards them. It repeats this 12 times and keeps the cheapest plan.
 - **Solved by** dynamic programming over days until the values settle (`prosumers.solve`), not by RL. The random part of its own production is replaced by its mean when planning, and is real when acting.
 - The choice $j_i$ compares the two average costs. The base tariff is solved in the same way, because it also has a baseline and a penalty.
 
@@ -79,11 +80,11 @@ $$\mathcal M_i=\langle\mathcal S_i,\mathcal A_i,P_i,r_i,\gamma\rangle,\qquad \ga
 
 `learn.py` trains PPO on a POMDP with a single step, which is a contextual bandit:
 $$\langle\mathcal S,\mathcal A,P,r,\Omega,O,\gamma\rangle,\qquad\gamma=1,\qquad\text{horizon }1 .$$
-- **State:** the population $\theta=(\theta_1,\dots,\theta_N)$, drawn anew for each episode ($N=100$, up to 40% with cars, batteries times 0.5 to 2).
+- **State:** the population $\theta=(\theta_1,\dots,\theta_N)$, drawn anew for each episode ($N=60$, up to 40% with cars, batteries times 0.5 to 2).
 - **Observation** (4 numbers): consumption per prosumer, panels per prosumer, share of new prosumers, extra consumption per prosumer from cars. The panels are the true sizes, as if the ISO had estimated them without error.
 - **Action** in $[-3,3]^{26}$: change of a given tariff. 1 number scales its price differences, 16 are waves over the day (8 of them grow with the weather), 6 change how prices follow the shortage, 1 changes $\log c$ (never below $c=0.05$), 1 changes $m$, 1 changes the gap. **Only in stage 1.** In stage 2 a network sets both prices in every half hour.
 - **Transition:** none. All prosumers compute their best response (Section 2), and the episode ends.
-- **Reward, one number:** $\frac1N\big(\text{ISO profit per day}-\text{ISO profit per day if everybody is on the base tariff}\big)$. The profit is one sum over all prosumers. Dividing by $N$ makes markets of different size comparable. Bills are averages over 365 random days, supply over the same 5 years in every episode. The plan is first made safe, so its cost is part of the reward.
+- **Reward, one number:** $\frac1N\big(\text{ISO profit per day}-\text{ISO profit per day if everybody is on the base tariff}\big)$. The profit is one sum over all prosumers. Dividing by $N$ makes markets of different size comparable. Bills are averages over 365 random days, supply over the same 5 years in every episode. Before the reward is computed, the generation plan is made cautious enough to meet the limit. The cost of this plan is part of the profit.
 
 **There is no reward vector in the code.** Prosumer savings and unserved energy are only reported.
 

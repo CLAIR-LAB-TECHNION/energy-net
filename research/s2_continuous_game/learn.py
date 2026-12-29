@@ -2,7 +2,10 @@
 Experiment 3, RL for the ISO (README.md): one policy for many populations, trained against best responses.
 
     python -m research.s2_continuous_game.learn --seed 0 --episodes 4000                 # cluster
-    python -m research.s2_continuous_game.learn --seed 0 --episodes 8 --n 6 --quick    # smoke test
+    python -m research.s2_continuous_game.learn --seed 0 --episodes 8 --n 4 --envs 2 --quick    # smoke test
+
+Several episodes run side by side (--envs), because one home with a car takes seconds to compute and all other
+processors would wait for it.
 
 One episode follows Gerstgrasser and Parkes (2023): the ISO fixes its whole tariff, all prosumers compute their
 best response to it, and only then the reward is paid. So an episode is one decision with continuous actions.
@@ -21,9 +24,11 @@ import argparse
 import json
 import time
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
 import gymnasium as gym
+import numba
 import numpy as np
 
 from research.s2_continuous_game import iso
@@ -58,7 +63,9 @@ def tariff(base, a):
 class Leader(gym.Env):
     metadata = {"render_modes": []}
 
-    def __init__(self, seed, mkt, base, n, days=365, years=5, rounds=8):
+    def __init__(self, seed, mkt, base, n, days=365, years=5, rounds=8, threads=None):
+        if threads:
+            numba.set_num_threads(threads)
         self.mkt, self.base, self.n, self.days, self.rounds = mkt, base, n, days, rounds
         self.rng, self.long = np.random.default_rng([seed, 500]), mkt.path(700_000, years * 365)
         self.observation_space = gym.spaces.Box(-10, 10, (4,), np.float32)
@@ -110,26 +117,31 @@ class Leader(gym.Env):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--n", type=int, default=100)
+    ap.add_argument("--n", type=int, default=60)
+    ap.add_argument("--envs", type=int, default=8)
     ap.add_argument("--episodes", type=int, default=4000)
     ap.add_argument("--tests", type=int, default=20)
     ap.add_argument("--quick", action="store_true")
     a = ap.parse_args()
     from stable_baselines3 import PPO
     from stable_baselines3.common.callbacks import CheckpointCallback
-    from stable_baselines3.common.monitor import Monitor
+    from stable_baselines3.common.vec_env import SubprocVecEnv, VecMonitor
     OUT.mkdir(parents=True, exist_ok=True)
     start = time.time()
     mkt, p = make(a.seed, a.n)
     paths = mkt.path(100 + a.seed, 60), mkt.path(200 + a.seed, 365), mkt.path(300 + a.seed, (2 if a.quick else 50) * 365)
     base = iso.design(mkt, *paths, iso.typical(p, a.seed), C0, rounds=8 if a.quick else 30)
-    env = Leader(a.seed, mkt, base, a.n, days=30 if a.quick else 365, years=1 if a.quick else 5)
-    batch = 8 if a.quick else 100
-    model = PPO("MlpPolicy", Monitor(env, str(OUT / f"seed{a.seed}")), n_steps=batch, batch_size=batch // 4, n_epochs=8,
+    days, years = (30, 1) if a.quick else (365, 5)
+    part = max(numba.config.NUMBA_NUM_THREADS // a.envs, 1)
+    env = VecMonitor(SubprocVecEnv([partial(Leader, 100 * a.seed + k, mkt, base, a.n, days, years, 8, part)
+                                    for k in range(a.envs)]), str(OUT / f"seed{a.seed}"))
+    batch = 8 if a.quick else 128
+    model = PPO("MlpPolicy", env, n_steps=batch // a.envs, batch_size=batch // 4, n_epochs=8,
                 gamma=1.0, gae_lambda=1.0, learning_rate=5e-4, ent_coef=0.0, target_kl=0.05, seed=a.seed, device="cpu",
                 policy_kwargs=dict(log_std_init=-1.2, net_arch=[64, 64]))
-    model.learn(a.episodes, callback=CheckpointCallback(max(batch * 8, 8), str(OUT), f"seed{a.seed}"))
-    test, rows = Leader(a.seed + 10_000, mkt, base, a.n, days=env.days, years=1 if a.quick else 10, rounds=12), []
+    model.learn(a.episodes, callback=CheckpointCallback(4 * batch // a.envs, str(OUT), f"seed{a.seed}"))
+    env.close()
+    test, rows = Leader(a.seed + 10_000, mkt, base, a.n, days=days, years=1 if a.quick else 10, rounds=12), []
     far = mkt.path(800_000 + a.seed, (1 if a.quick else 50) * 365)
     for k in range(2 if a.quick else a.tests):
         q, seed = test.population(), 900_000 + k
