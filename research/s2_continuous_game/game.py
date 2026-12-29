@@ -283,9 +283,10 @@ def _crowd(who, wear, lam, mu, c, load, shape, kw, cap, ev, frozen, sun_fit, fit
     The best plan depends on the baseline that it causes. The search tries a baseline and a value of one more
     kWh, sees what the best plan for them implies, and moves both a part of the way, in smaller and smaller
     steps. It keeps the plan with the lowest cost, where the baseline is always the one that the plan causes.
-    Each round starts from the values of the round before, so 3 repetitions of the dynamic program per round and
-    10 for the last plan are enough. (With fixed prices a battery is hardly used, and the value of its last bit
-    of energy would take hundreds of repetitions to settle.)"""
+    Each round starts from the values of the round before, so 6 repetitions of the dynamic program per round and
+    15 for the last plan are enough. (With fixed prices a battery is hardly used, and the value of its last bit
+    of energy would take hundreds of repetitions to settle. With 3 and 10, homes with a car were off by 0.04 per
+    day.)"""
     N, W, Z, D, G = who.size, pw.size, pz.size, wi.size, sol.sum()
     use = np.zeros((N, T, W, Z))
     bill, sold, worn, seen = np.zeros(N), np.zeros(N), np.zeros(N), np.zeros((N, 2))
@@ -315,7 +316,7 @@ def _crowd(who, wear, lam, mu, c, load, shape, kw, cap, ev, frozen, sun_fit, fit
             if able:
                 last = r == tries or tries == 1
                 after, act, e = solve(0, lam, mu, net, ref, slope, c, wear, cap[i], rate, ev[i], EV_MAX, Pz, pw,
-                                      end[i], 10 if last else 3, tol if last else 10 * tol)
+                                      end[i], 15 if last else 6, tol if last else 10 * tol)
                 end[i] = e
                 use[k], more, square, plus, wear1 = average(act, net, wear, cap[i], ev[i], EV_MAX, Pz, pz, pw)
             if not free or r == tries:
