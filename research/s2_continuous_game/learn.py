@@ -2,6 +2,8 @@
 Experiment 3, RL for the ISO (README.md): one policy for many populations, trained against best responses.
 
     python -m research.s2_continuous_game.learn --seed 0 --episodes 4000                 # cluster
+    python -m research.s2_continuous_game.learn --seed 0 --test 1000 --tests 5           # cluster, final test
+    python -m research.s2_continuous_game.learn --table
     python -m research.s2_continuous_game.learn --seed 0 --episodes 8 --n 4 --envs 2 --quick    # smoke test
 
 Several episodes run side by side (--envs), because one home with a car takes seconds to compute and all other
@@ -18,6 +20,11 @@ The power plants grow with each population (game.grow). Reliability is not learn
 weight of unserved energy in the generation plan rises until at most 0.002% of all energy is not served in a long
 simulation (iso.weight). The cost of this plan is part of the profit. In stage 2 this weight is part of the reward.
 Compared on new populations with the fixed tariff it starts from, and with a new design for each population.
+
+Trained with groups of 60 prosumers, because every episode needs new best responses. The final test uses the same
+trained policy, unchanged, on new groups of 1,000 prosumers in a market of that size (--test 1000).
+A finished training is not repeated: to train again, delete results/ppo/seed<k>_*. Finished test groups are kept.
+--quick writes to results/ppo_quick, so that it never mixes with real results.
 """
 
 import argparse
@@ -32,11 +39,11 @@ import numba
 import numpy as np
 
 from research.s2_continuous_game import iso
-from research.s2_continuous_game.game import (C0, GAP_MAX, GAP_MIN, U, UNSERVED, X, crowd, demand, draw,
+from research.s2_continuous_game.game import (C0, GAP_MAX, GAP_MIN, U, UNSERVED, X, Policy, crowd, demand, draw,
                                               expected_supply, make, measured_supply, memory, net_mean)
 from research.s2_continuous_game.prosumers import T
 
-OUT = Path(__file__).parent / "results" / "ppo"
+RESULTS = Path(__file__).parent / "results"
 HOUR = 2 * np.pi * ((7 + np.arange(T) / 2) % 24) / 24
 WAVES = np.stack([f(k * HOUR) for k in (1, 2, 3, 4) for f in (np.sin, np.cos)])
 SCALE = np.concatenate([[0.3], np.full(16, 0.10), np.full(6, 0.06), [0.5], [0.6], [1.0]])
@@ -114,46 +121,97 @@ class Leader(gym.Env):
         return self.facts(self.p), float(profit), True, False, dict(profit=profit)
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--n", type=int, default=60)
-    ap.add_argument("--envs", type=int, default=8)
-    ap.add_argument("--episodes", type=int, default=4000)
-    ap.add_argument("--tests", type=int, default=20)
-    ap.add_argument("--quick", action="store_true")
-    a = ap.parse_args()
+def market(seed, n, quick):
+    """(market, prosumers, the three paths on which the ISO designs its tariff)."""
+    mkt, p = make(seed, n)
+    return mkt, p, (mkt.path(100 + seed, 60), mkt.path(200 + seed, 365), mkt.path(300 + seed, (2 if quick else 50) * 365))
+
+
+def train(a, out):
+    """Train PPO and save the fixed tariff it starts from and, last, the trained policy."""
     from stable_baselines3 import PPO
     from stable_baselines3.common.callbacks import CheckpointCallback
     from stable_baselines3.common.vec_env import SubprocVecEnv, VecMonitor
-    OUT.mkdir(parents=True, exist_ok=True)
-    start = time.time()
-    mkt, p = make(a.seed, a.n)
-    paths = mkt.path(100 + a.seed, 60), mkt.path(200 + a.seed, 365), mkt.path(300 + a.seed, (2 if a.quick else 50) * 365)
+    mkt, p, paths = market(a.seed, a.n, a.quick)
     base = iso.design(mkt, *paths, iso.typical(p, a.seed), C0, rounds=8 if a.quick else 30)
     days, years = (30, 1) if a.quick else (365, 5)
     part = max(numba.config.NUMBA_NUM_THREADS // a.envs, 1)
     env = VecMonitor(SubprocVecEnv([partial(Leader, 100 * a.seed + k, mkt, base, a.n, days, years, 8, part)
-                                    for k in range(a.envs)]), str(OUT / f"seed{a.seed}"))
+                                    for k in range(a.envs)]), str(out / f"seed{a.seed}"))
     batch = 8 if a.quick else 128
     model = PPO("MlpPolicy", env, n_steps=batch // a.envs, batch_size=batch // 4, n_epochs=8,
                 gamma=1.0, gae_lambda=1.0, learning_rate=5e-4, ent_coef=0.0, target_kl=0.05, seed=a.seed, device="cpu",
                 policy_kwargs=dict(log_std_init=-1.2, net_arch=[64, 64]))
-    model.learn(a.episodes, callback=CheckpointCallback(4 * batch // a.envs, str(OUT), f"seed{a.seed}"))
+    model.learn(a.episodes, callback=CheckpointCallback(4 * batch // a.envs, str(out), f"seed{a.seed}"))
     env.close()
-    test, rows = Leader(a.seed + 10_000, mkt, base, a.n, days=days, years=1 if a.quick else 10, rounds=12), []
+    np.savez_compressed(out / f"seed{a.seed}_base.npz", lam=base.lam, mu=base.mu, c=base.c, m=base.m, guard=base.guard)
+    model.save(out / f"seed{a.seed}_final.zip")
+
+
+def compare(a, out, n, groups):
+    """The fixed, the learned and a newly designed tariff on new groups of n prosumers."""
+    from stable_baselines3 import PPO
+    start = time.time()
+    model = PPO.load(out / f"seed{a.seed}_final.zip", device="cpu")
+    z = np.load(out / f"seed{a.seed}_base.npz")
+    base = Policy(z["lam"], z["mu"], float(z["c"]), float(z["m"]), guard=float(z["guard"]))
+    file = out / f"groups_{n}_{a.seed}.jsonl"
+    done = {json.loads(x)["group"] for x in file.read_text().splitlines()} if file.exists() else set()
+    mkt, _, paths = market(a.seed, n, a.quick)
+    test = Leader(a.seed, mkt, base, n, days=30 if a.quick else 365, years=1 if a.quick else 10, rounds=12)
     far = mkt.path(800_000 + a.seed, (1 if a.quick else 50) * 365)
-    for k in range(2 if a.quick else a.tests):
-        q, seed = test.population(), 900_000 + k
+    for k in sorted(set(range(groups)) - done):
+        test.rng = np.random.default_rng([a.seed, n, k, 600])           # group k is the same in every run
+        q = test.population()
         action, _ = model.predict(test.facts(q), deterministic=True)
         new = iso.design(mkt, *paths, iso.typical(q, k), C0, rounds=8 if a.quick else 30)
-        rows.append({name: test.judge(q, x, seed, far) for name, x in
-                     (("fixed", base), ("learned", tariff(base, action)), ("designed", new))})
-        print(k, {x: np.round(y, 6).tolist() for x, y in rows[-1].items()}, f"{time.time() - start:.0f} s", flush=True)
-    mean = {k: np.round(np.mean([r[k] for r in rows], 0), 6).tolist() for k in rows[0]}
-    print("ISO earns more, prosumers save, unserved share, weight of unserved energy:", mean)
-    if not a.quick:
-        (OUT / f"seed{a.seed}.json").write_text(json.dumps(dict(episodes=a.episodes, mean=mean, rows=rows), default=float))
+        row = {name: test.judge(q, x, 900_000 + k, far) for name, x in
+               (("fixed", base), ("learned", tariff(base, action)), ("designed", new))}
+        with open(file, "a") as f:
+            f.write(json.dumps(dict(n=n, seed=a.seed, group=k, **row), default=float) + "\n")
+        print(n, k, {x: np.round(y, 6).tolist() for x, y in row.items()}, f"{time.time() - start:.0f} s", flush=True)
+
+
+def table(rows):
+    lines = ["# RL for the ISO, tested on new groups", "", "Written by `learn.py --table`. Money per prosumer and day, "
+             "compared with the base tariff. The policy was trained with groups of 60 prosumers.", ""]
+    for n in sorted({r["n"] for r in rows}):
+        here = [r for r in rows if r["n"] == n]
+        seeds = sorted({r["seed"] for r in here})
+        lines += [f"## Groups of {n} prosumers: trained policies {len(seeds)}, groups {len(here)}", "",
+                  "| Tariff | ISO earns more | Prosumers save | Unserved energy (limit 0.0020%) | Worst group |",
+                  "|---|---|---|---|---|"]
+        for name, label in (("fixed", "fixed tariff"), ("learned", "learned by PPO"), ("designed", "new design for each group")):
+            v = np.array([r[name] for r in here])
+            lines.append(f"| {label} | {v[:, 0].mean():.3f} | {v[:, 1].mean():.3f} | {100 * v[:, 2].mean():.4f}% | "
+                         f"{100 * v[:, 2].max():.4f}% |")
+        more = [np.mean([r["learned"][0] - r["fixed"][0] for r in here if r["seed"] == s]) for s in seeds]
+        lines += ["", f"The ISO earns {np.mean(more):+.3f} more with the learned than with the fixed tariff. "
+                  f"Worst policy {min(more):+.3f}, best policy {max(more):+.3f}.", ""]
+    return "\n".join(lines)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--n", type=int, default=60, help="prosumers per episode of the training")
+    ap.add_argument("--envs", type=int, default=8)
+    ap.add_argument("--episodes", type=int, default=4000)
+    ap.add_argument("--test", type=int, help="no training: test the trained policy on groups of this size")
+    ap.add_argument("--tests", type=int, default=20, help="number of test groups")
+    ap.add_argument("--quick", action="store_true")
+    ap.add_argument("--table", action="store_true")
+    a = ap.parse_args()
+    out = RESULTS / ("ppo_quick" if a.quick else "ppo")
+    out.mkdir(parents=True, exist_ok=True)
+    if a.table:
+        rows = [json.loads(x) for f in sorted(out.glob("groups_*.jsonl")) for x in f.read_text().splitlines()]
+        (out.parent / f"{'learn_quick' if a.quick else 'learn'}.md").write_text(table(rows), encoding="utf-8")
+        print(table(rows))
+        return
+    if a.test is None and not (out / f"seed{a.seed}_final.zip").exists():
+        train(a, out)
+    compare(a, out, a.test or a.n, a.tests)
 
 
 if __name__ == "__main__":

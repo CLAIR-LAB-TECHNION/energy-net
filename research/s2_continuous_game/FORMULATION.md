@@ -86,6 +86,8 @@ $$\langle\mathcal S,\mathcal A,P,r,\Omega,O,\gamma\rangle,\qquad\gamma=1,\qquad\
 - **Transition:** none. All prosumers compute their best response (Section 2), and the episode ends.
 - **Reward, one number:** $\frac1N\big(\text{ISO profit per day}-\text{ISO profit per day if everybody is on the base tariff}\big)$. The profit is one sum over all prosumers. Dividing by $N$ makes markets of different size comparable. Bills are averages over 365 random days, supply over the same 5 years in every episode. Before the reward is computed, the generation plan is made cautious enough to meet the limit. The cost of this plan is part of the profit.
 
+**Final test.** The trained policy is used unchanged on new groups of $N=1000$ prosumers, in a market of that size. This is possible because observation and reward are counted per prosumer.
+
 **There is no reward vector in the code.** Prosumer savings and unserved energy are only reported.
 
 **Relation to Gerstgrasser and Parkes (2023).** Their leader's POMDP has one step for each question of the followers, and then the steps of the game. Ours puts all answers into one action, because the 26 numbers fix the price in every situation.

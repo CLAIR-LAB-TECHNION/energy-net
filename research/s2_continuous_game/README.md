@@ -20,7 +20,7 @@ The exact decision problems are in [FORMULATION.md](FORMULATION.md), all assumpt
 | Shortages | At most 0.002% of all energy may stay unserved. One kWh that is not served costs 25.6 (40 home prices). The weight of unserved energy in the generation plan rises until the limit holds |
 | Growth | Power plants grow with the real demand. The ISO is not told who buys what, and plans from the meter readings of the month before |
 | Battery wear | 0.06 per kWh charged and per kWh discharged, one test with 0.15 |
-| Size | design with 1,000 prosumers, final check with 10,000 |
+| Size | design with 1,000 prosumers, final check with 10,000. RL trains with groups of 60, because every episode needs new best responses, and is then tested on new groups of 1,000 (agreed on 30 December 2026) |
 
 **Open, both versions are computed:** may the ISO take a joining fee?
 
@@ -62,12 +62,13 @@ The exact decision problems are in [FORMULATION.md](FORMULATION.md), all assumpt
 **Expected, written before the run**
 1. PPO starts from our tariff and improves the ISO's profit on new populations by less than 10%.
 2. It comes closer to a new design for each population than the fixed tariff does.
+3. Final test on groups of 1,000 prosumers, expected on 30 December 2026 before the run: the learned tariff keeps its advantage. How much more the ISO earns with it than with the fixed tariff differs by less than 0.05 per prosumer and day from the result on groups of 60.
 
 If PPO brings nothing here, this is a result too: then stage 1 does not need RL, and RL has to show its value in stage 2.
 
 ## Run
 
-Only tests and tiny trials run on the PC. Everything else is a job for the cluster.
+Only tests and tiny trials run on the PC. Everything else is a job for the cluster. **[CLUSTER.md](CLUSTER.md) has the full instructions for a Claude Code session on the cluster.**
 
 ```
 python -m pytest research/s2_continuous_game                              # tests
@@ -75,8 +76,10 @@ python -m research.s2_continuous_game.check_solver                        # erro
 sbatch research/s2_continuous_game/slurm/pilot.sbatch                     # first: tests and 100 prosumers, 20 to 40 minutes
 sbatch research/s2_continuous_game/slurm/fixed_1000.sbatch                # experiment 1
 sbatch research/s2_continuous_game/slurm/changes_1000.sbatch              # experiment 2
-sbatch research/s2_continuous_game/slurm/learn.sbatch                     # experiment 3
+sbatch research/s2_continuous_game/slurm/learn.sbatch                     # experiment 3, training with groups of 60
+sbatch research/s2_continuous_game/slurm/learn_test_1000.sbatch           # experiment 3, final test with 1,000, after learn
 sbatch research/s2_continuous_game/slurm/fixed_10000.sbatch               # final check, after experiment 1
 python -m research.s2_continuous_game.run --table                         # tables
 python -m research.s2_continuous_game.changes --table
+python -m research.s2_continuous_game.learn --table
 ```

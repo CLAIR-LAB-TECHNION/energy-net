@@ -1,8 +1,11 @@
 #!/bin/bash
 # S2, experiment 3: PPO for the ISO against best responses, 60 prosumers per episode, 8 episodes at a time, 5 seeds. CPU only.
+# At the end, 20 new groups of 60 prosumers are tested. The final test with 1,000 prosumers is learn_test_1000.sbatch.
 # My estimate from small local runs: 6 to 12 hours per task. Submit it after pilot.sbatch has worked.
 #   mkdir -p logs && sbatch research/s2_continuous_game/slurm/learn.sbatch
-# Results: research/s2_continuous_game/results/ppo/seed*.json, learning curves in seed*.monitor.csv
+# Results in research/s2_continuous_game/results/ppo/: seed*_final.zip (policy), seed*_base.npz (tariff it starts from),
+# groups_60_*.jsonl (tests), seed*.monitor.csv (learning curves). A finished training is not repeated. A training that
+# was stopped starts again from the beginning.
 #SBATCH --job-name=s2-learn
 #SBATCH --output=logs/%x_%A_%a.out
 #SBATCH --error=logs/%x_%A_%a.err
