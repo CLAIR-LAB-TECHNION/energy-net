@@ -16,6 +16,7 @@ The baseline of block m uses blocks before m only:
 """
 
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 
@@ -32,7 +33,10 @@ class Rule:
     it trust * k/(k + g) after k readings. level: use daily totals. raw: expected fine per kWh
     of distance from the baseline (cu). fine: charge the value of the gap part above ``tol``
     (cu per day). split: keep the gap part out of the quadratic charge and the forecast.
-    rest: one announced day per block is billed at the old tariff. Only "announced" needs it."""
+    rest: one announced day per block is billed at the old tariff. Only "announced" needs it.
+    source "regression": the method of Muthirayan and Khargonekar (arXiv 2303.15617, Eq. 4), for
+    every hour on its own. Least squares of the usage on 1, sunshine and the price difference v of
+    that hour, over ALL past days with equal weight. The baseline is the prediction for v = 0."""
 
     source: str = "announced"
     trust: float = 1.0
@@ -51,6 +55,7 @@ class Rule:
     def __post_init__(self):
         assert not self.split or (self.source == "announced" and not self.raw)
         assert self.rest or self.source != "announced"
+        assert self.source != "regression" or not (self.level or self.fine or self.rest or self.checks)
 
 
 class CheckedWorld(World):
@@ -65,6 +70,8 @@ class CheckedWorld(World):
                                   units_per_class=2, prosumer_energy_share=share)
         clear = np.array([m.population.day(k)[1].sum() for k in range(history + days)])
         self.sun = (clear / clear.max())[history:]
+        before = np.stack([np.ones(history), (clear / clear.max())[:history]], 1)
+        self.known = before.T @ before + np.diag([1e-6, 0.05])  # what the first estimate is worth
         x = np.stack([np.ones(days), self.sun], 1)
         coef = np.linalg.lstsq(x, self.frozen.transpose(1, 0, 2).reshape(days, -1), rcond=None)[0]
         self.alpha, self.beta = coef.reshape(2, n, T)
@@ -82,6 +89,7 @@ class CheckedWorld(World):
         if new:                                             # no history: the class average
             self.alpha = np.repeat(self.alpha.mean(0)[None], n, 0)
             self.beta = np.repeat(self.beta.mean(0)[None], n, 0)
+            self.known = np.diag([1.0, np.mean(self.sun ** 2)])  # counts like one day
             self.frozen = self.alpha[:, None] + self.beta[:, None] * self.sun[None, :, None]
 
 
@@ -125,9 +133,28 @@ class Checks:
         return G
 
 
-def realized(world, rule, ck, i, b):
+def regression_map(world, ck, v):
+    """(X [days, T, 3], K [blocks, T, 2, 3]): X = (1, sunshine, v). In block m the correction of
+    the first estimate is K[m, t] @ sum of X[d, t] * surprise[d, t] over all days d before m:
+    (constant, times sunshine). The readings before the program enter through world.known."""
+    X = np.stack([np.ones_like(v), np.repeat(world.sun[:, None], T, 1), v], 2)
+    A = np.zeros((ck.blocks, T, 3, 3))
+    A[:, :, :2, :2], A[:, :, 2, 2] = world.known, 1e-9
+    for m in range(1, ck.blocks):
+        A[m] += np.einsum("dtr,dts->trs", X[:m * ck.L], X[:m * ck.L])
+    return X, np.linalg.inv(A)[:, :, :2]
+
+
+def realized(world, rule, ck, i, b, v):
     """([days, T] baseline, [days, T] gap part) that the schedule b [days, T] leads to."""
     u = world.net[i] - world.frozen[i] + b
+    if rule.source == "regression":
+        X, K = regression_map(world, ck, v)
+        past = np.cumsum((X * u[:, :, None]).reshape(ck.blocks, ck.L, T, 3).sum(1), 0)
+        th = np.zeros((ck.blocks, T, 2))
+        th[1:] = np.einsum("mtcr,mtr->mtc", K[1:], past[:-1])
+        th = np.repeat(th, ck.L, 0)
+        return world.frozen[i] + th[:, :, 0] + th[:, :, 1] * world.sun[:, None], 0 * b
     G = ck.level_map(world, rule, i, ck.checked[i].astype(float))
     theta = G @ u.sum(1)                                    # [blocks + 1, 2]
     part = lambda th, d: th[0] * world.alpha[i] + th[1] * world.beta[i] * world.sun[d]
@@ -144,7 +171,9 @@ def realized(world, rule, ck, i, b):
     return world.frozen[i] + level + shift, shift
 
 
-def _battery(qp, world, i, D, s0, daily):
+def _battery(qp, world, i, D, s0, daily, w=1.0, end=None):
+    """w: weight of the costs of each hour, for prosumers that discount later days.
+    end: lowest energy after the last hour, default s0 = the energy at the start."""
     bat, H = world.bat, D * T
     ch, dis = qp.var(H, 0, bat.rate_c[i]), qp.var(H, 0, bat.rate_d[i])
     s, head = qp.var(H, 0, bat.cap[i]), np.zeros(H)
@@ -154,17 +183,17 @@ def _battery(qp, world, i, D, s0, daily):
     if daily:
         qp.eq([(s[T - 1::T], 1.0)], s0)
     else:
-        qp.le([(s[-1:], -1.0)], -s0)
-    qp.linear(ch, bat.wear[i] + P0)
-    qp.linear(dis, bat.wear[i] - P0)
+        qp.le([(s[-1:], -1.0)], -(s0 if end is None else end))
+    qp.linear(ch, w * (bat.wear[i] + P0))
+    qp.linear(dis, w * (bat.wear[i] - P0))
     return ch.reshape(D, T), dis.reshape(D, T)
 
 
-def _bill(qp, rule, z, v):
+def _bill(qp, rule, z, v, w=1.0):
     """New tariff on the deviations z (variables), and the raw fine on their size."""
     z = z.ravel()
-    qp.linear(z, v.ravel())
-    qp.square(z, rule.c)
+    qp.linear(z, w * v.ravel())
+    qp.square(z, rule.c * w)
     if rule.raw:
         y = qp.var(z.size, 0.0)
         qp.le([(z, 1.0), (y, -1.0)], 0.0)
@@ -176,11 +205,11 @@ def one_day(world, rule, ck, i, v):
     """Every day on its own: ignores all effects on later baselines."""
     b, wear = np.zeros((world.days, T)), np.zeros(world.days)
     bat, L = world.bat, ck.L
-    moves = rule.source == "secret" or rule.level           # later baselines see program days
+    moves = rule.source in ("secret", "regression") or rule.level   # later baselines see program days
     for k in range(ck.blocks if moves else 1):
         now = np.arange(k * L, (k + 1) * L) if moves else np.arange(world.days)
         now = now[ck.on[i, now]]                            # at rest on announced days
-        nhat, shift = realized(world, rule, ck, i, b)
+        nhat, shift = realized(world, rule, ck, i, b, v)
         base = (nhat - shift if rule.split else nhat)[now]  # then v'shift is a constant
         qp = QP()
         ch, dis = _battery(qp, world, i, now.size, world.s0[i], True)
@@ -193,8 +222,10 @@ def one_day(world, rule, ck, i, v):
     return b, wear
 
 
-def whole(world, rule, ck, i, v):
+def whole(world, rule, ck, i, v, gamma=1.0):
     """The whole program at once: (b, wear, expected cost without P0 times the net load).
+
+    gamma: patience, the weight of tomorrow's costs against today's. 1 = a planner.
 
     Knows prices, net loads, announced days and the rule. Exact expected cost over the secret
     days, except that daily totals enter with their mean over the program days (exact if all
@@ -202,8 +233,10 @@ def whole(world, rule, ck, i, v):
     D, L, B, on = world.days, ck.L, ck.blocks, ck.on[i]
     u = world.net[i] - world.frozen[i]
     qp = QP()
-    ch, dis = _battery(qp, world, i, D, world.s0[i], False)
-    terms = lambda d, w=1.0: [(ch[d], -w), (dis[d], w)]
+    assert gamma == 1 or not (rule.fine or rule.raw or rule.split or (ck.rate < 1 and rule.level))
+    w = gamma ** np.arange(D, dtype=float)                  # weight of each day's costs
+    ch, dis = _battery(qp, world, i, D, world.s0[i], False, np.repeat(w, T))
+    terms = lambda d, a=1.0: [(ch[d], -a), (dis[d], a)]
     al, be = world.alpha[i], world.beta[i]
     th = None
     if rule.level:                                          # daily totals and what they say
@@ -216,7 +249,7 @@ def whole(world, rule, ck, i, v):
         qp.eq([(th.ravel(), 1.0)] + [(np.full(2 * (B + 1), tot[d]), -G[:, :, d].ravel())
                                      for d in used], 0.0)
     shift = qp.var(B * T).reshape(B, T)
-    if rule.source == "none" or rule.trust == 0:
+    if rule.source in ("none", "regression") or rule.trust == 0:
         qp.eq([(shift.ravel(), 1.0)], 0.0)
     else:
         gap = qp.var(B * T).reshape(B, T)
@@ -231,6 +264,7 @@ def whole(world, rule, ck, i, v):
                 extra = (1 - ck.rate) / (rule.checks or ds.size) / (ds.size - 1)
                 later = (ck.W[:, k] ** 2).sum() * ds.size
                 if extra > 0 and later > 0:                 # variance of the mean of N random days
+                    assert gamma == 1
                     assert not rule.level                   # then gap[k] is that mean
                     dev = qp.var(ds.size * T)
                     qp.eq([(dev, 1.0), (ch[ds].ravel(), -1.0), (dis[ds].ravel(), 1.0),
@@ -241,6 +275,23 @@ def whole(world, rule, ck, i, v):
             qp.eq(row, rhs)
         for m in range(B):
             qp.eq([(shift[m], 1.0)] + [(gap[k], -ck.W[m, k]) for k in range(m)], 0.0)
+    fit = None
+    if rule.source == "regression":
+        X, K = regression_map(world, ck, v)
+        # running sums up to each block, divided by their number of days, so that all are of size 1
+        past, fit = qp.var(B * T * 3).reshape(B, T, 3), qp.var(B * T * 2).reshape(B, T, 2)
+        for k in range(B):                                  # sum of X * surprise up to block k
+            d = np.arange(k * L, (k + 1) * L)
+            a = 1.0 / ((k + 1) * L)
+            before = [(past[k - 1].ravel(), -k / (k + 1))] if k else []
+            qp.eq([(past[k].ravel(), 1.0)] + before
+                  + [t for j in d for t in ((np.repeat(ch[j], 3), -a * X[j].ravel()),
+                                            (np.repeat(dis[j], 3), a * X[j].ravel()))],
+                  a * (X[d] * u[d][:, :, None]).sum(0).ravel())
+        for m in range(B):
+            qp.eq([(fit[m].ravel(), 1.0)] + [(np.repeat(past[m - 1, :, r], 2),
+                                              -m * L * K[m, :, :, r].ravel())
+                                             for r in range(3) if m], 0.0)
     ds = np.flatnonzero(on)
     m = ds // L
     z = qp.var(ds.size * T).reshape(ds.size, T)
@@ -253,23 +304,32 @@ def whole(world, rule, ck, i, v):
     if rule.level:
         row += [(np.repeat(th[m, 0], T), np.tile(al, ds.size)),
                 (np.repeat(th[m, 1], T), (world.sun[ds][:, None] * be).ravel())]
+    if fit is not None:
+        row += [(fit[m, :, 0].ravel(), 1.0), (fit[m, :, 1].ravel(), np.repeat(world.sun[ds], T))]
     qp.eq(row, u[ds].ravel())
-    _bill(qp, rule, z, v[ds])
+    _bill(qp, rule, z, v[ds], np.repeat(w[ds], T))
     if rule.fine:
         f = qp.var(ds.size, 0.0)
         qp.le([(shift[m, t], v[ds, t]) for t in range(T)] + [(f, -1.0)], rule.tol)
         qp.linear(f, rule.fine)
-    sol = qp.solve(1e-7)
+    for tol in (1e-7, 1e-6, 1e-5):                          # the regression rule can need a looser one
+        try:
+            sol = qp.solve(tol)
+            break
+        except RuntimeError:
+            if tol == 1e-5:
+                raise
     x = sol.x
     return x[ch] - x[dis], (x[ch] + x[dis]).sum(1) * world.bat.wear[i], sol.objective
 
 
-def play(world, rule, behaviour, L, rounds=3):
-    """Everyone responds, the ISO reprices, repeat. behaviour: "day" or "whole"."""
+def play(world, rule, behaviour, L, rounds=3, gamma=1.0):
+    """Everyone responds, the ISO reprices, repeat. behaviour: "day" or "whole". gamma: patience."""
     ck, n, design = Checks(world, rule, L), world.n, Design(c=rule.c)
-    rest = np.stack([realized(world, rule, ck, i, 0 * world.net[i])[0] for i in range(n)])
+    idle = lambda v: np.stack([realized(world, rule, ck, i, 0 * v, v)[0] for i in range(n)])
+    rest = idle(np.zeros((world.days, T)))
     base, v, gap, last = rest, None, 0.0, None              # base: what the ISO forecasts with
-    follow = {"day": one_day, "whole": whole}[behaviour]
+    follow = one_day if behaviour == "day" else partial(whole, gamma=gamma)
     for _ in range(rounds):
         if last is not None and np.abs(base - last).max() < 1e-9:
             break                                           # nobody moved a baseline
@@ -279,10 +339,10 @@ def play(world, rule, behaviour, L, rounds=3):
         v = new if v is None else 0.5 * (v + new)
         out = [follow(world, rule, ck, i, v)[:2] for i in range(n)]
         b, wear = np.stack([o[0] for o in out]), np.stack([o[1] for o in out])
-        both = [realized(world, rule, ck, i, b[i]) for i in range(n)]
+        both = [realized(world, rule, ck, i, b[i], v) for i in range(n)]
         nhat, shift = np.stack([x[0] for x in both]), np.stack([x[1] for x in both])
         base = nhat - shift if rule.split else nhat
-    return score(world, rule, ck, v, b, wear, nhat, shift, rest, gap)
+    return score(world, rule, ck, v, b, wear, nhat, shift, idle(v), gap)
 
 
 def fines(world, rule, ck, v, b, nhat, shift):

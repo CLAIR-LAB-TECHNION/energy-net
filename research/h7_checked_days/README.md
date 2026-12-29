@@ -48,7 +48,7 @@ These are estimates and not theorems. They use the payment $v^\top(q-\hat n)$ on
 **Growing trust** $\rho\,k/(k+3)$ after $k$ readings does two things.
 - *It lowers trust on average:* 0.61 instead of 1 over the 11 blocks that have an earlier reading.
 - *It spreads trust more evenly.* With decay factor 0.65, each of the first readings counts for about 20 full days. With constant trust 1, the first reading counts for 55 and the tenth for 17. The reason is that in the second block the first reading is the only one, so it has all the weight.
-- *What it does not do.* 20 full days is still far above the limit of 0.2 to 0.3. So growing trust makes raising the baseline less attractive, but does not stop it. The fair comparison is constant trust with the same average, 0.61.
+- *What it does not do.* 20 full days is still far above the limit of 0.2 to 0.3. (This limit left out the quadratic charge. The exact test in [h8](../h8_learning_prosumers/README.md) gives 0.5 full days in the median, 0.1 to 2.3 for the middle 90%. The conclusion is the same.) So growing trust makes raising the baseline less attractive, but does not stop it. The fair comparison is constant trust with the same average, 0.61.
 
 ### Proposition 1: a fine on the hourly distance cannot work
 
@@ -428,10 +428,49 @@ where $\tilde n$ (kWh per hour) is the first estimate after scaling with the dai
 - The pass at share 0.3 is narrow. Single markets reach 85.3%, 93.4% and 95.1%, so the cluster run decides.
 - Open: why daily totals lower the use of the battery at share 0.6 (8.9 kWh with all days alone, 6.8 with totals alone, 6.4 combined).
 
+**Cluster results (26 December 2026, 10 markets, 8 rules, without the regression).** Full table: `results/summary_open.md`. They replace the pilot, whose cases the cluster reproduced exactly. Profit after protection (cu per prosumer and day) and share of the reference gain. **Bold: passes.** No rule here has a day off.
+
+| Rule | One year, 0.3 | One year, 0.6 | New, 0.3 | New, 0.6 |
+|---|---|---|---|---|
+| daily totals | **2.21 (98%)** | **1.47 (95%)** | 0.42 (88%) | −0.09 (84%) |
+| all days, trust 0.37 | **2.47 (101%)** | **1.43 (97%)** | −0.48 (96%) | −2.16 (94%) |
+| all days, trust 0.6 | **2.48 (96%)** | 1.39 (89.7%) | **0.23 (90.7%)** | −1.09 (89%) |
+| secret, trust 0.37 | **2.47 (101%)** | **1.41 (97%)** | −0.51 (96%) | −2.11 (94%) |
+| daily totals + all days, trust 0.37 | **2.51 (99%)** | **1.55 (92%)** | 1.21 (89.7%) | 0.43 (83%) |
+| daily totals + all days, trust 0.6 | **2.49 (94%)** | 1.45 (85%) | 1.36 (84%) | 0.44 (78%) |
+
+1. **Secrecy adds nothing.** With the same trust and the same days off, the open average and secret days differ by at most 0.05 cu.
+2. **The combined rule earns the ISO the most** of all 29 tested rules in every case (with trust 0.37 for one year, 0.6 for new prosumers, where 0.37 is close). Its discount is small: 0.08 cu for one year and 0.67 to 0.85 cu for new prosumers.
+3. **New prosumers at share 0.3 are now a borderline case.** One of 29 rules passes, all days with trust 0.6, with 90.7% of the gain and 0.23 cu. The combined rule with trust 0.37 misses by 0.3 points, with a profit of 1.21 cu. If the 10 markets are drawn again with replacement, these two pass in 56% and 38% of the draws. So neither the pass nor the fail is reliable.
+4. **New prosumers at share 0.6 stay open.** No rule comes close: those with a profit reach 77% to 85% of the gain.
+5. **The pilot was too optimistic** on the combined rule at share 0.3 (90.8% in three markets, 89.7% in ten).
+6. The trusts were chosen before the run and not tuned. A trust near 0.3 in the combined rule might pass at share 0.3, but this would have to be tested on new markets.
+
+**Competitor: regression on the price** (Muthirayan and Khargonekar, tariff (7) of the proposal). It does not distrust the readings but corrects them. For every hour $t$ it fits usage by least squares on all past program days $j$, with equal weight and full trust:
+$$q^j_t\approx \theta_0+\theta_1\,\text{sun}^j+\theta_2\,v^j_t ,\qquad\text{baseline}\ \hat n^d_t=\theta_0+\theta_1\,\text{sun}^d .$$
+The baseline is the prediction for a price difference of $v=0$. In code: `Rule(source="regression", checks=0, rest=False)`.
+
+*Example.* A prosumer needs 4 kWh in the evening. On days with $v=0.1$ cu its meter shows 3, on days with $v=0.2$ it shows 2. The line through both points gives 4 kWh at $v=0$, which is the true baseline.
+
+What we changed against the paper, and why:
+- **24 hours** instead of one number per day, each with its own line. **Sunshine** is added, because most of our prosumers have solar panels.
+- **Start.** The paper starts from an arbitrary baseline. We use the readings from before the program as days with $v=0$. New prosumers have none, so the class average counts like one day (as in daily totals).
+- **No artificial price changes.** The paper adds small ones to learn the slope. Our prices differ from day to day anyway.
+- The baseline is updated once per block, as for all rules, and the discount takes the place of their upfront payment.
+- The planner is exact: for given prices the baseline is linear in the readings, so its problem stays a convex QP.
+
+**Local trial (26 December 2026, markets 0 to 2, 8 of 12 cases).**
+- *New prosumers (6 cases):* the baselines move by 31 to 41 kWh per prosumer and day, and the ISO loses 4 to 16 cu before any rebate. The method assumes that usage follows the price in a fixed way, and a planner can break this pattern on purpose. New prosumers have no earlier readings that would hold the regression in place.
+- *One year, share 0.3 (markets 0 and 1):* the profit is 1.6 and 1.9 cu before the rebate of 0.2 to 0.3 cu, and the baselines move by 6 to 8 kWh. The 28 days before the program help here.
+- *One year, share 0.6 (3 cases) and share 0.3, market 2:* the solver stops with a numerical error. **These cases still have to be solved another way.**
+- The running sums in the planner are now divided by the number of days, which repaired most cases, and a case that fails no longer stops the others.
+
+**Expected before its first run:** (1) For new prosumers the discount is far below 3 cu, because all of a wrong first estimate can be corrected. (2) In the one-year program the baseline error is larger than with daily totals (2.7 kWh), because old readings count like new ones. (3) Batteries follow price *differences* between hours and not the price of one hour, and planners can bend the line, so the correction is incomplete. Whether it passes is open.
+
 ## 6. Run
 
 ```
-python -m pytest research/h7_checked_days                                # 70 tests, 1 minute
+python -m pytest research/h7_checked_days                                # 78 tests, 1 minute
 python -m research.h7_checked_days.run --settings year --seeds 0         # local
 mkdir -p logs && sbatch research/h7_checked_days/slurm/run.sbatch        # cluster, 10 markets
 mkdir -p logs && sbatch research/h7_checked_days/slurm/open.sbatch       # cluster, README 5b

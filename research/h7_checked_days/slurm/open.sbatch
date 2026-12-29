@@ -1,7 +1,7 @@
 #!/bin/bash
 # H7, README 5b: the average of all program days instead of announced or secret days.
-# 10 markets, both settings, 8 rules, prosumers that plan the program. One task per market,
-# 32 cases, roughly 15 to 30 minutes. CPU only.
+# 10 markets, both settings, 9 rules, prosumers that plan the program. One task per market,
+# 36 cases, roughly 15 to 30 minutes. CPU only.
 # From the energy-net repo root:
 #   mkdir -p logs && sbatch research/h7_checked_days/slurm/open.sbatch
 # When all tasks are done, copy results/runs_open_seed*.jsonl to the same folder on the PC (it has

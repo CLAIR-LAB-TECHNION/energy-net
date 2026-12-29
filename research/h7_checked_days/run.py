@@ -66,6 +66,8 @@ OPEN = {                                                    # README 5b: nothing
         Rule(source="secret", level=True, trust=0.37, checks=0, rest=False),
     "daily totals + all days, trust 0.6":
         Rule(source="secret", level=True, trust=0.6, checks=0, rest=False),
+    # Muthirayan and Khargonekar, tariff (7) of the proposal
+    "regression on price, all days": Rule(source="regression", checks=0, rest=False),
 }
 BASE = {"separate battery meter": Design(known=True), "never updated": Design()}
 KEEP = ("profit", "gain", "eue", "old_eue", "error", "gap")
@@ -184,7 +186,11 @@ def main():
         print(len(todo), "cases", flush=True)
         with ProcessPoolExecutor(a.workers) as pool, open(OUT / a.file, "a") as f:
             f.write("\n")                                   # ends a half line, if there is one
-            for job in as_completed([pool.submit(case, k) for k in todo]):
+            jobs = {pool.submit(case, k): k for k in todo}
+            for job in as_completed(jobs):
+                if job.exception():                         # keep the other cases
+                    print("FAILED", jobs[job], job.exception(), flush=True)
+                    continue
                 f.write(json.dumps(job.result()) + "\n")
                 f.flush()
     if a.table or a.file == "runs.jsonl":                   # not from parallel cluster tasks

@@ -17,6 +17,7 @@ RULES = {
     "secret, all days": Rule(source="secret", trust=0.6, checks=0),
     "all days, none off": Rule(source="secret", trust=0.6, checks=0, rest=False),
     "level and all days": Rule(source="secret", level=True, trust=0.6, checks=0, rest=False),
+    "regression": Rule(source="regression", checks=0, rest=False),
     "level only": Rule(source="none", level=True, checks=0),
     "level, gap and fine": Rule(level=True, fine=1.0, tol=0.05, checks=0),
     "split, no fine": Rule(level=True, split=True, checks=0),
@@ -36,7 +37,7 @@ def v(world):
 
 def cost(world, rule, ck, i, v, b, wear):
     """Bills, fines and wear of one prosumer, without P0 times the net load."""
-    nhat, shift = realized(world, rule, ck, i, b)
+    nhat, shift = realized(world, rule, ck, i, b, v)
     z, on = world.net[i] + b - nhat, ck.on[i]
     f = rule.raw * np.abs(z).sum(1) + rule.fine * np.maximum((shift * v).sum(1) - rule.tol, 0)
     y = z + shift if rule.split else z
@@ -105,7 +106,7 @@ def test_raw_linear_fine_is_a_smaller_price_difference(world, v):
     rule, i = Rule(checks=2), 0
     ck, rng = Checks(world, rule, L), np.random.default_rng(1)
     b, wear, _ = whole(world, rule, ck, i, v)
-    z = world.net[i] + b - realized(world, rule, ck, i, b)[0]
+    z = world.net[i] + b - realized(world, rule, ck, i, b, v)[0]
     on, f = ck.on[i], 0.3 * v                               # a fine that takes 30% / pi back
     every_day = ((z * (v - f)).sum(1) * on).sum()
     draws = [((z * v).sum(1) * on).sum()
@@ -168,6 +169,32 @@ def test_all_days_have_the_same_linear_value_as_one_random_day(world, v):
         bills.append(cost(world, one, ck, 0, v, b, zero))
     exact = cost(world, every, Checks(world, every, L), 0, v, b, zero)
     assert abs(np.mean(bills) - exact) < 4 * np.std(bills) / np.sqrt(len(bills))
+
+
+def test_regression_removes_a_response_that_follows_the_price(world):
+    """If usage = constant + slope * price, the baseline goes to the constant (the model of
+    Muthirayan and Khargonekar), and an average of the same readings does not."""
+    rng, w = np.random.default_rng(6), copy(world)
+    v = rng.normal(0.1, 0.1, (w.days, T))
+    w.net, i = w.frozen + 1.5, 0                            # every hour is 1.5 above the estimate
+    reg, avg = RULES["regression"], Rule(source="secret", trust=1.0, checks=0, rest=False)
+    last = slice(w.days - L, w.days)
+    off = lambda rule: np.abs(realized(w, rule, Checks(w, rule, L), i, -4.0 * v, v)[0][last]
+                              - w.net[i][last]).mean()
+    w.known = 1e-3 * w.known                                # an almost empty first estimate
+    assert off(reg) < 0.02 < 0.2 < off(avg)
+
+
+def test_regression_is_least_squares_on_all_days(world, v):
+    rng, i = np.random.default_rng(7), 2
+    b, rule = rng.standard_normal((world.days, T)), RULES["regression"]
+    nhat = realized(world, rule, Checks(world, rule, L), i, b, v)[0]
+    d, t = 13, 18                                           # block 2 uses the days before 10
+    R = np.linalg.cholesky(world.known).T                   # the first estimate as extra rows
+    X = np.vstack([np.c_[R, np.zeros(2)], np.c_[np.ones(10), world.sun[:10], v[:10, t]]])
+    y = np.r_[R @ [world.alpha[i, t], world.beta[i, t]], (world.net[i] + b)[:10, t]]
+    th = np.linalg.lstsq(X, y, rcond=None)[0]
+    assert np.isclose(nhat[d, t], th[0] + th[1] * world.sun[d], atol=1e-5)
 
 
 def test_days(world):
