@@ -15,7 +15,7 @@ import numpy as np
 from numba import njit
 
 from energy_net.market.population import household_load_shape, solar_shape
-from research.s1_price_game.prosumers import T, average, moves, play, solve
+from research.s1_price_game.prosumers import LEVELS, T, average, moves, play, solve
 
 P0, M0 = 0.64, 0.48                     # today's buying and selling price
 SHIFT = 14                              # the day starts at 07:00
@@ -115,27 +115,37 @@ def make(seed, n=20, days=120, share=0.3):
 @njit(cache=True)
 def _plan(need, sizes, costs, reserve, voll, cap_r):
     """Cheapest plan D for the needs [n] of one step on n equally likely days, and its cost per day.
-    The cost is convex and piecewise linear in D, so one of its corners is best."""
+    The cost is convex and piecewise linear in D. Its slope just above D is the cost of the next
+    generator minus reserve * P[need > D] minus (voll - reserve) * P[need > D + cap_r]. The first
+    corner at which this slope is not negative is best."""
+    x, n = np.sort(need), need.size
     edge = np.zeros(sizes.size + 1)
     edge[1:] = np.cumsum(sizes)
     top = edge[-1]
-    corners = np.concatenate((edge, need, need - cap_r))
-    best, at = 1e18, 0.0
-    for D in corners:
-        if D < 0 or D > top:
-            continue
-        v = 0.0
-        for j in range(sizes.size):
-            v += costs[j] * min(max(D - edge[j], 0.0), sizes[j])
-        r = 0.0
-        for x in need:
-            y = x - D
-            if y > 0:
-                r += reserve * min(y, cap_r) + voll * max(y - cap_r, 0.0)
-        v += r / need.size
-        if v < best:
-            best, at = v, D
-    return at, best
+    corners = np.concatenate((edge, x, x - cap_r))
+    corners = np.sort(corners[(corners >= 0) & (corners <= top)])
+
+    def rising(D):
+        if D >= top:
+            return True
+        c = costs[np.searchsorted(edge, D, side="right") - 1]
+        above = n - np.searchsorted(x, D, side="right")
+        lost = n - np.searchsorted(x, D + cap_r, side="right")
+        return c - (reserve * above + (voll - reserve) * lost) / n >= 0
+
+    lo, hi = 0, corners.size - 1                            # the last corner is top
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if rising(corners[mid]):
+            hi = mid
+        else:
+            lo = mid + 1
+    D = corners[lo]
+    v = 0.0
+    for k in range(sizes.size):
+        v += costs[k] * min(max(D - edge[k], 0.0), sizes[k])
+    y = np.maximum(x - D, 0.0)
+    return D, v + (reserve * np.minimum(y, cap_r) + voll * np.maximum(y - cap_r, 0.0)).sum() / n
 
 
 @njit(cache=True)
@@ -159,13 +169,15 @@ def _supply(total, shock, ws, W, sizes, costs, reserve, voll, cap_r):
     return cost / D, plan, lost, slope
 
 
-def supply(mkt, trade):
+def supply(mkt, trade, guard=VOLL):
     """Cost of supply for the total trade of the prosumers [D, T]: dict with cost and unserved
-    energy per day, the plan [T, W] and the cost of one more kWh in every step [D, T]."""
+    energy per day and the plan [T, W]. guard: how much the plan fears a kWh that is not served. A value
+    above VOLL plans more generation. The cost always counts VOLL."""
     sizes, costs = mkt.blocks
-    cost, plan, lost, slope = _supply(trade + mkt.base[:, mkt.ws].T, SHOCK[mkt.zs] * mkt.peak, mkt.ws,
-                                      mkt.pw.size, sizes, costs, RESERVE, VOLL, 0.1 * mkt.peak)
-    return dict(cost=cost, plan=plan, eue=lost.sum(1).mean(), slope=slope)
+    cost, plan, lost, _ = _supply(trade + mkt.base[:, mkt.ws].T, SHOCK[mkt.zs] * mkt.peak, mkt.ws,
+                                  mkt.pw.size, sizes, costs, RESERVE, guard, 0.1 * mkt.peak)
+    eue = lost.sum(1).mean()
+    return dict(cost=cost - (guard - VOLL) * eue, plan=plan, eue=eue)
 
 
 # ------------------------------------------------------------------ baselines and responses
@@ -175,18 +187,15 @@ def net_load(mkt, p, i):
     return p.load[i][:, None] - p.kw[i] * SOL[:, None] * mkt.sun
 
 
-def fit(mkt):
-    """[2, W]: least squares of the daily totals on (1, -production per kW), per kWh of a day w."""
-    X = np.stack([np.ones(mkt.sun.size), -SOL.sum() * mkt.sun])
-    return np.linalg.solve((X * mkt.pw) @ X.T, X)
-
-
 def baseline(mkt, p, i, extra):
-    """[T, W]: the amounts come from the daily totals of the meter, the hours of consumption from
-    the first estimate and the hours of production from the sun. extra [W]: kWh per day that the
-    battery losses and the car add to the net load."""
-    level, kw = np.array([p.load[i].sum(), p.kw[i]]) + fit(mkt) @ (mkt.pw * extra)
-    return level * p.shape[i][:, None] - kw * SOL[:, None] * mkt.sun
+    """[T, W]: the average consumption per day comes from the meter, its hours from the first
+    estimate. Production is known, because panels must be registered before they may sell.
+    extra: kWh per day that the battery losses and the car add to the consumption.
+
+    (A first version also learned the size of the panels from the meter, by a regression of the
+    daily totals on sunshine. A battery can fake it: it charges on cloudy days and discharges on
+    sunny ones. See README.md.)"""
+    return (p.load[i].sum() + extra) * p.shape[i][:, None] - p.kw[i] * SOL[:, None] * mkt.sun
 
 
 @dataclass(frozen=True)
@@ -198,42 +207,48 @@ class Policy:
     mu: np.ndarray                      # [T, W, Z]
     menu: tuple = ((0.1, 0.0),)
     forced: bool = False
+    guard: float = VOLL                 # caution of the generation plan (supply)
 
 
-def respond(mkt, p, i, lam=None, mu=None, c=0.0, extra=None, rounds=3):
+def respond(mkt, p, i, lam=None, mu=None, c=0.0, extra=None, rounds=3, warm=None, path=True):
     """Best response of prosumer i to one tariff (today's if lam is None), without the discount m.
-    Returns the policy tables and exact averages per day: cost, bill, wear, trade."""
+    Returns the policy tables and exact averages per day: cost, bill, wear, the mean energy
+    that battery and car take in each public state (use), and the trade on the path. warm: the
+    answer to a similar tariff, from which the search starts."""
     net, W, Z = net_load(mkt, p, i), mkt.pw.size, mkt.pz.size
     cap, ev = float(p.cap[i]), int(p.ev[i])
     down, up = moves(cap, min(cap / 2, 5.0) / 2)
     today = lam is None
     if today:
         lam, mu, rounds = np.full((T, W, Z), P0), np.full((T, W, Z), M0), 1
-    phi, frozen = np.zeros(W), extra is not None            # frozen: the baseline cannot move
-    extra = np.full(W, float(ev)) if extra is None else extra
+    phi, frozen = 0.0, extra is not None                    # frozen: the baseline cannot move
+    extra = float(ev) if extra is None else float(extra)
+    end = np.zeros((Z, down + up and LEVELS or 1))
+    if warm is not None and not today:
+        phi, extra, end = warm["phi"], (extra if frozen else warm["extra"]), warm["end"]
     prob = mkt.pw[:, None] * mkt.pz
     for k in range(1 if frozen or not (cap or ev) else rounds):
         nhat = baseline(mkt, p, i, extra)
-        move, car, _ = solve(lam, mu, net, nhat, phi, 0.0 if today else c, cap, down, up, ev, mkt.Pz,
-                             mkt.pw)
+        move, car, _, end = solve(lam, mu, net, nhat, phi, 0.0 if today else c, cap, down, up, ev,
+                                  mkt.Pz, mkt.pw, end)
         g1, g2, gp, pr, wear, add = average(move, car, net, cap, ev, mkt.Pz, mkt.pz, mkt.pw)
         if today or frozen:
             break
-        # value of one more kWh of a day: it moves the later baselines through the daily totals
+        # value of one more kWh: it raises the average consumption, and with it later baselines
         g = g1 / pr
         y = np.where(nhat > 0, P0, M0)[:, :, None] - np.where(nhat[:, :, None] > 0, lam, mu) \
             - c * (g - nhat[:, :, None])
         y = (y * mkt.pz).sum(2)                             # [T, W]
-        worth = np.array([(y * p.shape[i][:, None]).sum(0) @ mkt.pw,
-                          -(y * SOL[:, None] * mkt.sun).sum(0) @ mkt.pw])
-        phi, extra = worth @ fit(mkt), add
+        phi, extra = float((y * p.shape[i][:, None]).sum(0) @ mkt.pw), float(add @ mkt.pw)
+    same = float(((P0 * gp + M0 * (g1 - gp)) * mkt.pw[:, None]).sum())      # today's bill, same readings
     if today:
-        bill = float(((P0 * gp + M0 * (g1 - gp)) * mkt.pw[:, None]).sum())
+        bill = same
     else:
         nh = nhat[:, :, None]
         usual = (old(nh) - new(nh, lam, mu)) * pr
         bill = float(((usual + lam * gp + mu * (g1 - gp) + 0.5 * c * (g2 - 2 * nh * g1 + nh ** 2 * pr))
                       * mkt.pw[:, None]).sum())
-    trade, _ = play(move, car, net, cap, ev, mkt.ws, mkt.zs)
-    return dict(cost=bill + wear, bill=bill, wear=wear, trade=trade, extra=add,
-                nhat=None if today else nhat, tables=(move, car))
+    trade = play(move, car, net, cap, ev, mkt.ws, mkt.zs)[0] if path else None
+    return dict(cost=bill + wear, bill=bill, same=same, wear=wear, trade=trade, extra=float(add @ mkt.pw),
+                use=g1 / pr - net[:, :, None],
+                nhat=None if today else nhat, tables=(move, car), phi=phi, end=end)

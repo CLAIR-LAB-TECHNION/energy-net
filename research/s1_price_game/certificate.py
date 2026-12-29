@@ -17,8 +17,8 @@ from research.s1_price_game.game import RESERVE, SHOCK, VOLL, net_load
 from research.s1_price_game.prosumers import ETA, EV_MAX, HOME, WEAR, T
 
 
-def cheapest(mkt, p, fixed=None):
-    """S per day. fixed [D, T]: inflexible trade, default the net loads of all prosumers."""
+def cheapest(mkt, p, fixed=None, with_plan=False, voll=VOLL):
+    """S per day, and with ``with_plan`` also the generation plan [T, W]. fixed [D, T]: inflexible trade, default the net loads of all prosumers."""
     D, W = mkt.ws.size, mkt.pw.size
     H = D * T
     if fixed is None:
@@ -35,7 +35,7 @@ def cheapest(mkt, p, fixed=None):
     n = 6 * H + T * W * B
     c, ub = np.zeros(n), np.full(n, np.inf)
     c[at(0)] = c[at(1)] = WEAR / D
-    c[at(4)], c[at(5)] = RESERVE / D, VOLL / D
+    c[at(4)], c[at(5)] = RESERVE / D, voll / D
     c[6 * H:] = (share[None, :, None] * costs * np.ones((T, W, B))).ravel()
     ub[at(0)] = ub[at(1)] = rate
     ub[at(2)], ub[at(4)] = cap, 0.1 * mkt.peak
@@ -61,4 +61,6 @@ def cheapest(mkt, p, fixed=None):
                   bounds=np.stack([np.zeros(n), ub], 1), method="highs-ipm")
     if res.status != 0:
         raise RuntimeError(res.message)
+    if with_plan:
+        return float(res.fun), res.x[6 * H:].reshape(T, W, B).sum(2)
     return float(res.fun)

@@ -11,8 +11,8 @@ A day starts at 07:00, when cars leave and the weather of the day becomes known.
 
 Per step, the program tariff charges (kWh per step, NIS)
     old(nhat) + new(g) - new(nhat) + c/2 (g - nhat)^2 - m/T,   new(x) = lam x+ - mu x-,
-and the prosumer also counts phi[w] for each extra kWh of the day, because the daily totals set the
-later baselines (THEORY.md, adjusted price).
+and the prosumer also counts phi for each extra kWh, because its average consumption sets the later
+baselines (THEORY.md, adjusted price).
 """
 
 import numpy as np
@@ -47,16 +47,16 @@ def _meter(ds, d):
 
 
 @njit(cache=True)
-def solve(lam, mu, net, nhat, phi, c, cap, down, up, ev, Pz, pw, sweeps=40, tol=1e-7):
+def solve(lam, mu, net, nhat, phi, c, cap, down, up, ev, Pz, pw, end, sweeps=40, tol=1e-6):
     """Best policy for prices lam, mu [T, W, Z]. ev: kWh the car needs per day (whole number).
-    Returns (battery move, car kWh) [T, W, Z, S, E+1] and the average cost per day of the part
-    that depends on the actions (with phi, without the constants of the bill)."""
+    end [Z, S]: first guess of the values at 07:00 (any numbers, a good guess saves time).
+    Returns (battery move, car kWh) [T, W, Z, S, E+1], the average cost per day of the part that
+    depends on the actions (with phi, without the constants of the bill), and the values."""
     W, Z = pw.size, Pz.shape[0]
     S = LEVELS if cap > 0 else 1
     d = cap / (LEVELS - 1) if cap > 0 else 0.0
     move = np.zeros((T, W, Z, S, ev + 1), np.int8)
     car = np.zeros((T, W, Z, S, ev + 1), np.int8)
-    end = np.zeros((Z, S))                                  # value at 07:00, before z moves
     gain = 0.0
     cost = np.empty((down + up + 1, EV_MAX + 1))
     for sweep in range(sweeps):
@@ -79,7 +79,7 @@ def solve(lam, mu, net, nhat, phi, c, cap, down, up, ev, Pz, pw, sweeps=40, tol=
                         for e in range(emax + 1):
                             g = net[t, w] + b + e
                             cost[a + down, e] = _new(g, lam[t, w, z], mu[t, w, z]) \
-                                + 0.5 * c * (g - nhat[t, w]) ** 2 + phi[w] * (b + e) + WEAR * abs(b)
+                                + 0.5 * c * (g - nhat[t, w]) ** 2 + phi * (b + e) + WEAR * abs(b)
                     for s in range(S):
                         for r in range(ev + 1 if home else 1):
                             best, ba, be = BIG, 0, 0
@@ -109,7 +109,7 @@ def solve(lam, mu, net, nhat, phi, c, cap, down, up, ev, Pz, pw, sweeps=40, tol=
         end = start - start[0, 0]
         if hi - lo < tol:
             break
-    return move, car, gain
+    return move, car, gain, end
 
 
 @njit(cache=True)

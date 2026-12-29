@@ -1,0 +1,20 @@
+#!/bin/bash
+# S2, experiment 3: PPO for the ISO against best responses, 200 prosumers per episode, 5 seeds. CPU only.
+#   mkdir -p logs && sbatch research/s2_continuous_game/slurm/learn.sbatch
+# Results: research/s2_continuous_game/results/ppo/seed*.json, learning curves in seed*.monitor.csv
+#SBATCH --job-name=s2-learn
+#SBATCH --output=logs/%x_%A_%a.out
+#SBATCH --error=logs/%x_%A_%a.err
+#SBATCH --cpus-per-task=32
+#SBATCH --mem=48G
+#SBATCH --time=24:00:00
+#SBATCH --array=0-4
+
+set -euo pipefail
+cd "${SLURM_SUBMIT_DIR}"
+source "${CONDA_SH:-$HOME/miniconda3/etc/profile.d/conda.sh}"
+conda activate "${CONDA_ENV:-energy-net}"
+python -c "import numba, scipy" || { echo "missing: conda install numba scipy"; exit 1; }
+export NUMBA_NUM_THREADS="${SLURM_CPUS_PER_TASK}" OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+export NUMBA_CACHE_DIR="${SLURM_TMPDIR:-/tmp}/numba_${SLURM_JOB_ID}"
+python -m research.s2_continuous_game.learn --seed "${SLURM_ARRAY_TASK_ID}" --episodes 8000 --n 200
