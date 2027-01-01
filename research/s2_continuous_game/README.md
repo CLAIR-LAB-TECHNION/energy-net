@@ -23,7 +23,7 @@ The exact decision problems are in [FORMULATION.md](FORMULATION.md), all assumpt
 | Battery wear | 0.06 per kWh charged and per kWh discharged, one test with 0.15 |
 | Size | design with 1,000 prosumers, final check with 10,000. RL trains with groups of 60, because every episode needs new best responses, and is then tested on new groups of 1,000 (agreed on 30 December 2026) |
 
-**Fee and participation, decided on 1 January 2027:** the ISO takes the most profitable flat amount. How many prosumers take part is a measure of how worthwhile the new tariff is for them. It is reported, and is not a condition. In the runs with 1,000 prosumers, 69% took part. 81% own a battery, and in the market that we checked nobody without a battery gains enough to pay the fee of about 1.50 per day, so this is about 85% of the battery owners. (An earlier rule asked for 80% of all prosumers. It was never used in a result.)
+**Fee and participation, decided on 1 January 2027:** the ISO takes the most profitable flat amount. How many prosumers take part is a measure of how worthwhile the new tariff is for them. It is reported, and is not a condition. In the runs with 1,000 prosumers, 69% took part. 81% own a battery, and in the market that we checked nobody without a battery gains enough to pay the fee of about 1.50 per day, so this is about 85% of the battery owners. (An earlier rule asked for 80% of all prosumers. It was dropped before its results were known. They are in `results/fee_80_2027-01-01`: with 1,000 prosumers, ISO +0.44, prosumers +0.51, 78% of the planner, and with 10,000 prosumers +0.45, +0.55, 84%.)
 
 ## What is computed how
 
@@ -86,7 +86,9 @@ python -m research.s2_continuous_game.check_solver                        # erro
 python -m research.s2_continuous_game.check_solver --prices               # cost of seeing only prices, not the shortage
 sbatch research/s2_continuous_game/slurm/pilot.sbatch                     # first: tests and 100 prosumers, 20 to 40 minutes
 sbatch research/s2_continuous_game/slurm/fixed_1000.sbatch                # experiment 1
-sbatch research/s2_continuous_game/slurm/marginal.sbatch                  # experiment 1, marginal cost prices for everybody
+# slurm/marginal.sbatch: do not run. The price search of run.marginal does not settle (checked on 1 January 2027 with 60
+# prosumers): the posted price differs by 5.2 per kWh on average from the marginal cost of the load that it causes. So its
+# results (-68.5 for the ISO, 3 to 5% unserved energy) say nothing about marginal cost prices.
 sbatch research/s2_continuous_game/slurm/changes_1000.sbatch              # experiment 2
 sbatch research/s2_continuous_game/slurm/learn.sbatch                     # experiment 3, second run, training with groups of 60
 sbatch research/s2_continuous_game/slurm/learn_test_1000.sbatch           # experiment 3, final test with 1,000, after learn

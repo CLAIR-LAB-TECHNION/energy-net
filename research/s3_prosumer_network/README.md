@@ -37,7 +37,7 @@ PPO, TD3, SAC and CrossQ from Stable-Baselines3 and sb3-contrib, with discount f
 
 **Trials on the PC** (75 seconds each, discount 0.99, 4 tariffs, one seed, so no basis for a choice): PPO 61%, TD3 42% (51% earlier on), SAC 45%, CrossQ 17% of the computed savings.
 
-## Differences from what was agreed, to be confirmed
+## Differences from STAGE2.md, agreed on 1 January 2027
 
 - **No appliances yet.** Only batteries decide, as in the markets of experiment 1.
 - **No start from computed plans yet.** Otherwise the comparison would show who copies best. The winner gets this start afterwards.
