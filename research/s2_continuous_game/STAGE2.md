@@ -4,6 +4,8 @@ Written on 1 January 2027, and corrected on the same day after a test on the sim
 
 This list contains only choices that change what the results mean. Each has a recommendation.
 
+**State on 1 January 2027:** 1, 2, 3, 5, 6, 7 and the comparison of four algorithms are agreed. 4 is open.
+
 ## 1. What do the prices react to?
 
 | | |
@@ -40,6 +42,7 @@ In stage 1, the baseline is a fit over many years, and we compute exactly how a 
 | | |
 |---|---|
 | **Recommendation** | In each episode, a random tariff of stage 1 (25 random numbers) plus a random reaction to recent demand, from none to strong. |
+| **What is strong?** | If demand is 3% of the peak above usual, the price rises by up to 0.20. This is about four times the reaction of our designed tariff to a shortage of the same size (0.055). |
 | **Why** | Without the second part it would never see prices that react to demand, and its answers to the learning ISO would be guesses. |
 | **Algorithm** | Off the shelf, from Stable-Baselines3 and its contrib package, both installed: PPO, TD3, SAC and CrossQ, each with the same small budget and 3 seeds. The best one in the check of 5 gets the full training. Only the market, the inputs and the random tariffs are our own. |
 | **For TD3** | It learns a policy without noise. Noise is only used to collect data. Our PPO learners suffered from their own noise (H8). |
@@ -66,6 +69,7 @@ In stage 1, the baseline is a fit over many years, and we compute exactly how a 
 | **Correction** | The first version took the cost from the network's own estimate of future cost. Such estimates are often wrong by more than the differences that decide here. |
 | **What this misses** | When some leave, demand and so prices change a little for the others. We report how many would choose differently after the second run. If it is more than 2%, we repeat the first run. |
 | **Participation** | Reported, not required. |
+| **Is it new?** | Not as a method: using the same random numbers for both alternatives is textbook simulation, and repeating until nobody wants to change is a usual fixed-point search. Three quick searches found no paper with this procedure for learned tariffs, which proves nothing. Possible small result for later: if the prices of the two runs differ by at most $\delta$, nobody who joins pays more than $\delta E$ above the base tariff, with $E$ as in Lemma 3. |
 
 ## 7. What does the ISO learn with?
 

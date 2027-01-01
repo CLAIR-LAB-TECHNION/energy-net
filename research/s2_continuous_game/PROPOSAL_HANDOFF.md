@@ -1,6 +1,6 @@
 # Handoff: results of S2 for the rewrite of the proposal
 
-Written on 30 December 2026 for the Claude Code agent in VS Code. The cluster runs were made with commit `460ba28`. **Updated on 1 January 2027 with the results of experiment 3 (PPO).**
+Written on 30 December 2026 for the Claude Code agent in VS Code. The cluster runs were made with commit `460ba28`. **Updated on 1 January 2027 with the results of experiment 3 (PPO) and of the 80% rule.** In all results of this file, prosumers still saw the shortage. This was changed on 1 January 2027 (README.md).
 
 **Your task:** begin the full rewrite of `Research proposal/Afek_Ben_Simon_Research_Proposal.tex`, as the plan says. This file gives you the results, what they allow us to claim, and what is still open.
 
@@ -79,6 +79,26 @@ All money is per prosumer and day, compared with everybody on the base tariff. "
 | 5. Not knowing the batteries costs less than 15% of the profit | 0.014 ± 0.037, about 2% | met |
 | 6. Without a fee, prosumers save more and the ISO earns much less | 1.36 and −0.43 | met |
 | 7. Wear of 0.15 cuts the grid benefit by more than half | 0.89 to 0.34 | met |
+
+### Addition to experiment 1: at least 80% take part, and marginal cost prices for everybody
+
+**The 80% rule was dropped on 1 January 2027, before these results were known.** They show what the rule would have cost. Files: `results/fee_80_2027-01-01/`.
+
+| Tariff | Prosumers | ISO earns more | Prosumers save | Share of the planner's benefit | Take part | Fee per day | Unserved energy, worst market |
+|---|---|---|---|---|---|---|---|
+| our tariff | 1,000 | 0.72 ± 0.06 | 0.17 ± 0.05 | 73% | 69% | 1.52 | 0.0015% |
+| 80% take part | 1,000 | 0.44 ± 0.13 | 0.51 ± 0.13 | 78% | 81% | 1.02 | 0.0020% |
+| our tariff | 10,000 | 0.75 ± 0.08 | 0.13 ± 0.02 | 73% | 64% | 1.63 | 0.0014% |
+| 80% take part | 10,000 | 0.45 ± 0.02 | 0.55 ± 0.04 | 84% | 80% | 0.99 | 0.0008% |
+| marginal cost, everybody has to take part | 1,000 | −68.5 ± 9.1 | 14.1 ± 1.5 | far below zero | 100% | 0 | 4.7% |
+
+"±" is a 95% interval over 5 markets (1,000 prosumers) or 3 markets (10,000).
+- **Against our tariff,** the ISO earns 0.28 ± 0.14 less with the 80% rule, and prosumers save 0.34 ± 0.15 more. With 10,000 prosumers it is 0.30 ± 0.09 less and 0.42 ± 0.05 more.
+- **The grid becomes cheaper than with our tariff:** by 0.06 ± 0.06 more with 1,000 prosumers, and by 0.13 ± 0.04 more with 10,000. So our tariff, with the most profitable fee, is not the best one for the whole system.
+- **The real share is not always 80%.** The ISO sets the fee for the population it expects. In single markets 79.8% to 82.3% took part with 1,000 prosumers, and 79.5% to 80.6% with 10,000.
+- **Nobody with 1,000 prosumers paid over 0.02 per day more than on the base tariff.** With 10,000 it was 0.01% in one of three markets.
+- **Price gap:** the ISO chose 0.08 in all markets of 10,000 and in one of five markets of 1,000, otherwise 0.02. We did not expect this and have not checked why.
+- **Marginal cost prices for everybody:** between 3.0% and 4.7% of all energy is not served, and the grid becomes 54 more expensive per prosumer and day. This is surprisingly bad. Before it is used in the proposal, check whether the prices still match the load that they cause in the test.
 
 ### Experiment 2: sudden changes (1,000 prosumers, 12 months)
 
@@ -171,7 +191,8 @@ Compared with a bound that knows the whole future: 0.042 per day on the base tar
 - ISO knows the batteries: 0.00204% in one market.
 - Moved populations: old tariff with 50% cars 0.0023% in one market, and batteries times 0.5 up to 0.0021%, also with a new design.
 - The base tariff itself: up to 0.0022% in two of the five markets, and up to 0.0025% in the moved populations. The limit was set on other simulated years.
-- Our tariff stays below the limit in all markets of experiment 1.
+- Our tariff stays below the limit in all markets of experiment 1. So does the version in which 80% take part (at most 0.00199%).
+- Marginal cost prices for everybody: 3.0% to 4.7%, in all five markets.
 - Experiment 3: a new design for each group is above it in 4 of 100 groups of 60 (up to 0.0030%) and just above it in 1 of 25 groups of 1,000. The fixed tariff is just above it in 1 of 100 groups of 60.
 
 ## 7. From the template to our content
@@ -203,7 +224,7 @@ Compared with a bound that knows the whole future: 0.042 per day on the base tar
 
 ## 8. Questions for Afek before the text is final
 
-1. **Decided on 30 December: a fee is allowed if at least 80% of the prosumers take part** (README.md). None of the results in Section 5 use this rule yet. `slurm/fee.sbatch` has to run first. Background: without a fee, the ISO loses 0.43 and prosumers gain 1.36. The aim "every participant is close to its optimum" reads differently in the two cases.
+1. **Fee, decided on 1 January 2027:** the ISO takes the most profitable fee, and the share that takes part is only reported (README.md). The addition to experiment 1 in Section 5 shows the other choice: with 80% taking part, the ISO earns about 0.3 less, prosumers save 0.3 to 0.4 more, and the grid becomes cheaper. Without a fee, the ISO loses 0.43 and prosumers save 1.36.
 2. **What is the role of RL,** now that PPO did not beat the designed tariff in stage 1?
 3. **How prominent should the rule for recomputing be,** now that never recomputing was as good in both scenarios?
 4. Are the four research questions right?
