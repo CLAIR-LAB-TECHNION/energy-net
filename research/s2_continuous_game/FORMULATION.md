@@ -16,7 +16,7 @@ It is not a Dec-POMDP, because the agents do not share one reward. The simulator
 |---|---|---|
 | $t$ | 0 to 47 | half hour of the day |
 | $x$ | $[0.05,1]$ | weather of the day: share of clear-sky production |
-| $u$ | real number | shortage signal: one random number that says how much more energy than usual is needed now. $\text{shock}(u)=\text{peak}\cdot a\,(e^{0.25u}-1)/0.25$ is this energy (kWh), cut at $-50\%$ and $+60\%$ of the peak. The peak is the highest usual demand. The scale $a$ is set so that 0.002% of all energy is not served when everybody is on the base tariff. For $a=0.03$: $u=1,2,3,4$ mean 3%, 8%, 13%, 21% of the peak |
+| $u$ | real number | shortage signal, seen only by the ISO: one random number that says how much more energy than usual is needed now. $\text{shock}(u)=\text{peak}\cdot a\,(e^{0.25u}-1)/0.25$ is this energy (kWh), cut at $-50\%$ and $+60\%$ of the peak. The peak is the highest usual demand. The scale $a$ is set so that 0.002% of all energy is not served when everybody is on the base tariff. For $a=0.03$: $u=1,2,3,4$ mean 3%, 8%, 13%, 21% of the peak |
 | $e_i$ | $[0,\text{cap}_i]$ | energy in the battery (kWh) |
 | $q_i$ | $[0,10]$ | energy that the car still needs tonight (kWh) |
 | $\theta_i$ | fixed | consumption in each half hour, first estimate of the hours $\sigma_{i,t}$, panels $\text{kW}_i$, battery $\text{cap}_i$, car or not |
@@ -44,7 +44,7 @@ It is not a Dec-POMDP, because the agents do not share one reward. The simulator
 | Agent | Sees |
 |---|---|
 | ISO | $t$, $x$, $u$, all meter readings $g_{i,t}$, who has panels, first estimates $\sigma_i$. Not $e_i,q_i,\text{cap}_i,\text{kW}_i$, cars, or real production |
-| prosumer $i$ | $t$, $x$, $u$, the prices, its own $n_{i,t},e_i,q_i,\theta_i$, and the rule for its baseline |
+| prosumer $i$ | $t$, $x$, the prices, its own $n_{i,t},e_i,q_i,\theta_i$, and the rule for its baseline. **Not $u$.** It knows how likely future prices are, given the weather and the prices so far |
 
 **Rewards** in one step. The baseline is $\hat n_{i,t}=L_i\,\sigma_{i,t}-K_i\,\text{sun}_t\,x$. For prices $(\lambda,\mu)$ let $T_{\lambda,\mu}(y)=\lambda y$ for $y>0$ (the prosumer buys) and $\mu y$ for $y\le0$ (it sells).
 $$\text{new tariff:}\quad\text{bill}_i=T_{0.64,\,0.48}(\hat n_i)+T_{\lambda,\mu}(g_i)-T_{\lambda,\mu}(\hat n_i)+\tfrac c2(g_i-\hat n_i)^2-\tfrac m{48}$$

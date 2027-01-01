@@ -6,8 +6,8 @@ We ignore all regulation. Reasons are technical, come from the game, or a number
 
 | # | Assumption | Reason | Used | Without it |
 |---|---|---|---|---|
-| 1 | Everybody knows the weather of the day. Nobody knows the weather of later days, or future shortages, but everybody knows how likely they are | agreed | T, S | Best responses and prices would only be approximately right |
-| 2 | Prosumers see the shortage and both prices of a step before they act | as in Energy-Net | T, S | They would act on expected prices |
+| 1 | Everybody knows the weather of the day. Nobody knows the weather of later days or future shortages. Everybody knows how likely each weather is, and the ISO also how likely shortages are | agreed (1 January 2027) | T, S | Best responses and prices would only be approximately right |
+| 2 | Only the ISO sees the shortage of the present step. Prosumers see both prices of a step before they act, and know how likely future prices are, given the weather and the prices so far | agreed (1 January 2027). In the code, they use what the posted prices so far reveal about the shortage (`game.believed`) | T, S | With a designed tariff, seeing the shortage too would save them less than 0.0001 per day (`check_solver.py --prices`) |
 | 3 | The ISO does not tell how it sets prices. The strongest prosumers have found out the rule | agreed | T, S | Prosumers that still learn can pay more than on the base tariff |
 | 4 | The ISO reads the net trade of every meter in every step, and nothing else about a prosumer | agreed | T, S | |
 | 5 | The ISO does not know batteries and cars | agreed | S | It designs tariffs for typical batteries. Experiment 1 measures the cost |

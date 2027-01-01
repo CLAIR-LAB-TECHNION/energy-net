@@ -1,15 +1,20 @@
 """
 Best responses in the continuous price game (README.md).
 
-States and decisions are continuous: the weather x of the day, the shortage signal u, the energy in the
-battery and the energy that the car still needs, how much to charge or discharge, and how fast to charge
+States and decisions are continuous: the weather x of the day, the posted prices, the energy in the battery and the
+energy that the car still needs, how much to charge or discharge, and how fast to charge
 the car. Only time has steps (half an hour).
 
 The solver keeps the value function at a grid of points and interpolates linearly between them. The grid
 belongs to the solver, not to the game: on every path, the prosumer chooses any amount of energy, by
 minimizing its bill of the step plus the interpolated value of what is left. README.md reports the error.
 
-The same solver serves the planner (planner.py). ``mode`` selects the cost of a step:
+A prosumer never sees the shortage signal u. It sees prices. ``play`` gets only what the posted prices so far say about
+u (``belief``, from game.believed), and weighs the value of each possible u with its probability. Planning (``solve``)
+assumes that the prices of the next step will show u. This is an approximation where a price fits several u.
+``check_solver.py --prices`` measures what it costs.
+
+The same solver serves the planner (planner.py), which belongs to the ISO and sees u. ``mode`` selects the cost of a step:
     0  tariff:   lam g+ - mu g-  + c/2 (g - ref)^2          (g = energy at the meter, kWh)
     1  reserves: lam min(g+, ref) + mu max(g - ref, 0)      (g = energy missing in the plan)
 plus phi(x) for every kWh that battery and car take on a day with weather x, plus wear. phi is what one
@@ -223,11 +228,12 @@ def average(act, net, wear, cap, ev, emax, Pz, pz, pw, days=6):
 
 
 @njit(cache=True)
-def play(mode, lam, mu, net, ref, phi, c, wear, cap, rate, ev, emax, after, wi, wf, zi, zf):
+def play(mode, lam, mu, net, ref, phi, c, wear, cap, rate, ev, emax, after, wi, wf, belief):
     """The game itself on one path of days. lam, mu, net, ref: [D, T] on the path, phi [D]. The position of the
-    weather between the grid points wi, wi+1 is wf [D], of the shortage signal zf [D, T].
+    weather between the grid points wi, wi+1 is wf [D]. belief [D, T, Z]: probability of each grid point of the
+    shortage signal, given everything that the decision maker has seen.
     Returns energy taken by battery and car [D, T] and wear [D]."""
-    D = wi.size
+    D, Z = wi.size, belief.shape[2]
     out, worn = np.empty((D, T)), np.zeros(D)
     s = 0.5 * cap
     row = np.empty((S, K + 1))
@@ -238,11 +244,14 @@ def play(mode, lam, mu, net, ref, phi, c, wear, cap, rate, ev, emax, after, wi, 
                 r = ev
             home = ev > 0 and t >= HOME
             left = _left(t + 1, ev, emax) if t + 1 < T else 0.0
-            w, z, a, h = wi[d], zi[d, t], wf[d], zf[d, t]
-            for i in range(S):
-                for j in range(K + 1 if left > 0 else 1):
-                    row[i, j] = (1 - a) * ((1 - h) * after[t, w, z, i, j] + h * after[t, w, z + 1, i, j]) \
-                        + a * ((1 - h) * after[t, w + 1, z, i, j] + h * after[t, w + 1, z + 1, i, j])
+            w, a = wi[d], wf[d]
+            row[:] = 0.0
+            for z in range(Z):
+                h = belief[d, t, z]
+                if h > 0:
+                    for i in range(S):
+                        for j in range(K + 1 if left > 0 else 1):
+                            row[i, j] += h * ((1 - a) * after[t, w, z, i, j] + a * after[t, w + 1, z, i, j])
             b, e = _best(mode, lam[d, t], mu[d, t], net[d, t], ref[d, t], c, phi[d], wear, cap, rate, s, r, home,
                          left, row, emax)
             out[d, t] = b + e

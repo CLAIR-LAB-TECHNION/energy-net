@@ -83,7 +83,7 @@ def planner(mkt, p, plan, apart=None):
         o = np.ones_like(net)
         g, wear = play(1, RESERVE * o, VOLL * o, net / unit, SPARE * mkt.fleet / unit * o, np.zeros(path.xs.size),
                        0.0, mkt.wear, cap / unit, rate / unit, ev / unit, fast, after, *locate(path.xs, X),
-                       *locate(path.us, U))
+                       hats(path.us, U).reshape(*path.us.shape, U.size))
         return g * unit, float(wear.mean() * unit)
 
     return dict(use=use * unit, control=control)

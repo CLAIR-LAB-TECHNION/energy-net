@@ -2,6 +2,7 @@
 How good are the computed best responses? (README.md)
 
     python -m research.s2_continuous_game.check_solver
+    python -m research.s2_continuous_game.check_solver --prices     # what it costs to see prices, not the shortage
 
 For single prosumers we solve the whole program with a KNOWN future as one convex problem (exact up to 1e-7).
 No real prosumer can pay less. The baseline is the least-squares fit on the same days, so the problem also
@@ -15,8 +16,8 @@ from dataclasses import replace
 import numpy as np
 
 from research.n0_prosumer_model.qp import QP
-from research.s2_continuous_game.game import (BASE, GAP_MIN, M0, P0, SOL, U, X, Policy, _moments, crowd, locate, make, memory,
-                                              on_path)
+from research.s2_continuous_game.game import (BASE, GAP_MIN, M0, P0, SOL, U, X, Policy, _moments, believed, crowd, hats,
+                                              locate, make, memory, on_path)
 from research.s2_continuous_game.iso import track
 from research.s2_continuous_game.planner import best_plan
 from research.s2_continuous_game.prosumers import ETA, EV_MAX, HOME, T
@@ -62,11 +63,23 @@ def foresight(path, p, i, pol=BASE):
     return qp.solve(1e-7).objective
 
 
+def prices_only(path, p, pol, who, mem):
+    """Prosumers that see only prices, against prosumers that also see the shortage, on the same path. mem: memory of the
+    search for pol. Returns (share of steps in which the prices show the shortage exactly, more cost per day on
+    average, and for the prosumer that loses most)."""
+    wi, wf = locate(path.xs, X)
+    true = hats(path.us, U).reshape(*path.us.shape, U.size)
+    guess = believed(pol.lam, wi, wf, on_path(pol.lam, wi, wf, *locate(path.us, U)))
+    cost = [crowd(path, p, pol, mem, who=who, rounds=1, damp=0.0, told=x)["cost"] for x in (False, True)]
+    return (np.abs(guess - true).sum(2) < 1e-3).mean(), (cost[0] - cost[1]).mean(), (cost[0] - cost[1]).max()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--people", type=int, default=8)
     ap.add_argument("--days", type=int, default=60)
+    ap.add_argument("--prices", action="store_true")
     a = ap.parse_args()
     mkt, p = make(a.seed, 60)
     p = replace(p, ev=np.where(np.arange(p.n) % 10 == 2, 10.0, 0.0))
@@ -74,6 +87,11 @@ def main():
     lam, _, mem = track(mkt, p, 0.2, goal["use"], rounds=20)
     pol, path = Policy(lam + P0, lam + P0 - GAP_MIN, 0.2), mkt.path(9, a.days)
     who = np.flatnonzero(p.cap > 0)[:a.people]
+    if a.prices:
+        crowd(path, p, pol, mem, who=who, path=False)
+        print("prices show the shortage in {:.1%} of the steps. Not seeing it costs {:.5f} per day, at most {:.5f}".format(
+            *prices_only(path, p, pol, who, mem)))
+        return
     print("prosumer  battery panels car | base tariff: solver bound | new tariff: solver bound ignoring the baseline | imitated kW")
     keep = []
     for i in who:

@@ -9,7 +9,7 @@ The parts follow the "Formal Analysis" section of the CLAIR template: is there a
 **Words.**
 - The **base tariff** has fixed prices, 0.64 per kWh that a prosumer buys and 0.48 per kWh that it sells, and the same quadratic penalty as every other tariff. So a prosumer that chooses it cannot take part in herding. We compare everything with it.
 - A policy is **safe in expectation** if no rational prosumer has a higher expected cost than on the base tariff, and at most 0.002% of all energy is expected to stay unserved.
-- The **public state** is what everybody sees: the half hour of the day, the weather of the day, and the shortage.
+- The **public state** is what everybody sees: the half hour of the day and the weather of the day. Prices are public too. The shortage is seen only by the ISO. Prosumers notice it only through prices.
 - The **shortage** says how much more energy than usual is needed right now, because power plants fail or because customers outside our program use more. It can take any value, in percent of the highest usual demand (the peak). It is usually within 3% of zero, and rarely above 10%. *Example:* the peak is 100 kWh per half hour. A plant that delivers 12 kWh fails. The shortage is 12%, and the ISO has to find 12 kWh elsewhere: from its spare plan, from reserves, or from batteries. What is still missing is not served.
 - A **slope** of a function is its change per extra unit. At a corner, where the left and the right slope differ, we call every number between them a slope. In the literature this is a subgradient.
 
@@ -32,7 +32,7 @@ Time runs in steps of half an hour, $t=1,\dots,48$ per day. Money is in units wi
 | $c>0$ | curvature of the penalty, never zero | money per kWh² |
 | $m$ | flat discount of a tariff (a fee if it is negative) | money per day |
 | $G$ | expected cost of supply for the total trade, with the ISO's generation plan: fuel, reserves and unserved energy | money |
-| $\pi$ | policy of the ISO: posted prices as a function of the public state, the menu of $(c,m)$, and the generation plan | |
+| $\pi$ | policy of the ISO: posted prices as a function of the public state and the shortage, the menu of $(c,m)$, and the generation plan | |
 | $\theta$ | the population: what every prosumer owns and consumes | |
 
 **The bill of one step** under the program is
@@ -206,7 +206,7 @@ where $G$ is what 1 kW of panels produces on a clear day (kWh). The fit gives th
 
 Prosumers change: they buy a car, install panels, move in or out. The ISO checks once a month whether its policy is still good enough.
 
-**The rule.** Let $\pi_k$ be the policy after the $k$-th training and $\theta_k$ the population at that time. Let $\text{cert}(\pi,\theta)$ be the certificate (2). Posted prices depend only on the public state, not on the population. At each check with the current population $\theta$:
+**The rule.** Let $\pi_k$ be the policy after the $k$-th training and $\theta_k$ the population at that time. Let $\text{cert}(\pi,\theta)$ be the certificate (2). Posted prices depend only on the public state and the shortage, not on the population. At each check with the current population $\theta$:
 $$\text{recompute if}\quad\text{cert}(\pi_k,\theta)>\text{cert}(\pi_k,\theta_k)+\tau .\tag{5}$$
 
 **Theorem 5.** Let $D$ be a number such that one change of one prosumer moves the certificate of every policy by at most $D$ (money per day, for the whole market).
@@ -310,8 +310,8 @@ $$V(\pi_1,\theta_1)-V(\pi_0,\theta_1)\ \le\ \text{shift}(\pi_1)-\text{shift}(\pi
 - For each half hour, prices are interpolated between a fixed, known set of points.
 - There are finitely many places in the market, and each place can be empty. In each month, a place changes what it owns with known probabilities that depend only on what it owns now.
 - Prosumers respond as if the present public signal about the population stayed the same.
-- The ISO's prices and menu depend only on the public state and on a public signal about the population with finitely many values. They do not depend on earlier readings in any other way.
-- Prosumers give exact best responses.
+- The ISO's prices and menu depend only on the public state, the shortage, and a public signal about the population with finitely many values. They do not depend on earlier readings in any other way.
+- Prosumers know how likely shortages are, but do not see the present one. They give exact best responses to the prices that they have seen and expect.
 
 Then the theorem applies to the changing game: the ISO's problem is a POMDP, with what all places own, their contracts and their past readings as a part of its hidden state.
 

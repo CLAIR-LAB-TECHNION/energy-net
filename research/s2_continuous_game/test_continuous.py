@@ -8,9 +8,9 @@ import pytest
 from research.s2_continuous_game import iso
 from research.s2_continuous_game.check_solver import foresight
 from research.s2_continuous_game.game import (BASE, COSTS, GAP_MAX, GAP_MIN, M0, P0, PU, PW, RESERVE, SOL, U,
-                                              UNSERVED, UQ, VOLL, WQ, X, Policy, crowd, demand, draw,
-                                              expected_supply, grow, hats, make, measured_supply, memory,
-                                              net_mean)
+                                              UNSERVED, UQ, VOLL, WQ, X, Policy, believed, crowd, demand, draw,
+                                              expected_supply, grow, hats, locate, make, measured_supply, memory,
+                                              net_mean, on_path)
 from research.s2_continuous_game.planner import best_plan, cheapest
 from research.s2_continuous_game.prosumers import T, _best, _value
 
@@ -186,3 +186,29 @@ def test_cheap_training_episodes_agree_with_the_full_search(small):
     cheap, full = ground.quick(home, pol), ground.quick(dict(home, mem=memory(p)), pol, rounds=12)
     assert cheap[0] == pytest.approx(full[0], abs=0.03) and learn.SIZE == 25
     assert home["facts"].shape == (4,) and np.abs(home["facts"]).max() < 10
+
+
+def test_prosumers_see_prices_and_not_shortages(small):
+    """With other shortages but the same prices, they do the same. Prices that rise with the shortage show it."""
+    mkt, p = small
+    a = mkt.path(5, 20)
+    b = replace(a, us=a.us[::-1].copy())
+    x, y = (crowd(q, p, BASE, rounds=3)["trade"] for q in (a, b))
+    assert np.array_equal(x, y)
+    wi, wf = locate(a.xs, X)
+    true = hats(a.us, U).reshape(*a.us.shape, U.size)
+    rising = np.broadcast_to(P0 + 0.05 * U, (T, X.size, U.size)).copy()
+    got = believed(rising, wi, wf, on_path(rising, wi, wf, *locate(a.us, U)))
+    assert np.allclose(got, true, atol=1e-6)
+
+
+def test_a_price_that_fits_several_shortages_leaves_doubt(small):
+    """The true value always stays possible, and earlier prices decide between the others."""
+    mkt, _ = small
+    a = mkt.path(6, 60)
+    lam = prices(2) + 0.05 * np.array([0.0, 2.0, 1.0, 2.5, 3.0, 4.0]) - 0.05 * U      # falls between -0.5 and 1
+    wi, wf = locate(a.xs, X)
+    got = believed(lam, wi, wf, on_path(lam, wi, wf, *locate(a.us, U)))
+    true = hats(a.us, U).reshape(*a.us.shape, U.size)
+    right = np.minimum(got, true).sum(2)
+    assert np.allclose(got.sum(2), 1, atol=1e-5) and right.min() > 0 and right.mean() > 0.9

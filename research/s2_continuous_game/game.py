@@ -1,9 +1,10 @@
 """
 The continuous price game, for thousands of prosumers (README.md).
 
-Public state: the half hour t, the weather x of the day (share of clear-sky production, any value from
-0.05 to 1) and the shortage signal u (any number, changes smoothly). ``Market.shock`` turns u into the
-energy that is needed beyond the usual.
+Everybody sees the half hour t and the weather x of the day (share of clear-sky production, any value from 0.05 to 1).
+Only the ISO sees the shortage signal u (any number, changes smoothly). ``Market.shock`` turns u into the energy that is
+needed beyond the usual. Future weather and future u are known only by their distribution. Prosumers see the posted
+prices, and learn about u only through them (``believed``).
 
 The ISO's prices are continuous functions of (x, u) for every t. They are given by their values at the
 points X and U and are linear in between. The generation plan is a continuous function of x.
@@ -19,6 +20,8 @@ Energy in kWh per step, money in a currency unit (cu) without a real counterpart
 """
 
 from dataclasses import dataclass, replace
+
+import math
 
 import numba
 import numpy as np
@@ -44,6 +47,7 @@ NOISE = 0.15                            # real production varies by about 15% in
 UNSERVED = 2e-5                         # largest share of energy that may stay unserved (0.002%)
 X = np.array([0.05, 0.45, 0.70, 0.85, 1.0])
 U = np.array([-2.0, -0.5, 1.0, 2.0, 3.0, 4.0])
+SQ2 = math.sqrt(2)
 
 
 def locate(v, points):
@@ -101,7 +105,7 @@ def draw(rng, n, new_share=0.5):
 
 @dataclass(frozen=True)
 class Market:
-    """The grid, and one random path of the public state. The grid does not change when prosumers do."""
+    """The grid, and one random path of weather and shortages. The grid does not change when prosumers do."""
 
     others: np.ndarray                  # [T] demand of all others
     utility: np.ndarray                 # [T] production of large solar plants under a clear sky
@@ -154,6 +158,62 @@ WQ = np.exp(-UQ ** 2 / 2) / np.exp(-UQ ** 2 / 2).sum()
 HX, HU = hats(XQ, X), hats(UQ, U)
 
 
+@njit(cache=True)
+def believed(lam, wi, wf, posted):
+    """[D, T, Z] What a prosumer that knows the price function lam [T, W, Z] can conclude about the shortage signal from
+    the prices posted [D, T] up to now: probabilities of the points U. The signal moves as in ``Market.path``.
+
+    For a given time and weather, the price is a chain of straight pieces in u. Each piece that reaches the posted price
+    gives one possible value of u. Its weight is the density of u there, given the possible values of the step before,
+    divided by the slope of the piece (a flat piece keeps its whole probability, and then only flat pieces count).
+    Below U[0] and above U[-1] the price is constant, so these ranges count as flat pieces."""
+    D, T_, Z = wi.size, lam.shape[0], U.size
+    out, sd = np.zeros((D, T_, Z)), np.sqrt(1 - KEEP ** 2)
+    old, weight, many = np.zeros(Z + 1), np.zeros(Z + 1), 0                 # possible values of the step before
+    new, chance, flat, p = np.zeros(Z + 1), np.zeros(Z + 1), np.zeros(Z + 1, np.bool_), np.zeros(Z)
+    for d in range(D):
+        for t in range(T_):
+            now = posted[d, t]
+            for z in range(Z):
+                p[z] = (1 - wf[d]) * lam[t, wi[d], z] + wf[d] * lam[t, wi[d] + 1, z]
+            n, any_flat = 0, False
+            for j in range(-1, Z):                          # piece between U[j] and U[j + 1]
+                left, right = p[max(j, 0)], p[min(j + 1, Z - 1)]
+                if now < min(left, right) - 1e-11 or now > max(left, right) + 1e-11:
+                    continue
+                level = abs(right - left) < 1e-9
+                if level:
+                    lo, hi = (U[j] if j >= 0 else -9.0), (U[j + 1] if j < Z - 1 else 9.0)
+                    at = U[0] if j < 0 else (U[Z - 1] if j == Z - 1 else 0.5 * (lo + hi))
+                else:
+                    at = U[j] + (U[j + 1] - U[j]) * min(max((now - left) / (right - left), 0.0), 1.0)
+                mass = 0.0
+                for k in range(max(many, 1)):
+                    m, s, w = (KEEP * old[k], sd, weight[k]) if many else (0.0, 1.0, 1.0)
+                    if level:
+                        mass += w * 0.5 * (math.erf((hi - m) / s / SQ2) - math.erf((lo - m) / s / SQ2))
+                    else:
+                        mass += w * np.exp(-0.5 * ((at - m) / s) ** 2) / s / abs(right - left) * (U[j + 1] - U[j])
+                new[n], chance[n], flat[n] = at, mass + 1e-200, level
+                any_flat |= level
+                n += 1
+            total = 0.0
+            for k in range(n):
+                if any_flat and not flat[k]:
+                    chance[k] = 0.0
+                total += chance[k]
+            many = 0
+            for k in range(n):
+                if chance[k] > 1e-6 * total:
+                    old[many], weight[many] = new[k], chance[k] / total
+                    i = min(max(np.searchsorted(U, new[k], side="right") - 1, 0), Z - 2)
+                    f = (new[k] - U[i]) / (U[i + 1] - U[i])
+                    out[d, t, i] += weight[many] * (1 - f)
+                    out[d, t, i + 1] += weight[many] * f
+                    many += 1
+    return out
+
+
 # ------------------------------------------------------------------ supply
 
 @njit(cache=True)
@@ -200,11 +260,11 @@ def _money(need, made, mkt):
 
 
 def expected_supply(mkt, trade, guard=VOLL):
-    """Supply without random paths. trade [T, X, U]: mean total trade of the prosumers in each public
-    state. The ISO chooses the cheapest plan for each weather point, where guard is the weight of unserved
+    """Supply without random paths. trade [T, X, U]: mean total trade of the prosumers for each
+    time, weather and shortage. The ISO chooses the cheapest plan for each weather point, where guard is the weight of unserved
     energy (its caution). Returns expected cost (always with the true VOLL) and unserved energy per day,
     and the plan [T, X]. What is missing: batteries run empty in long shortages, so prosumers trade
-    differently in the same public state. This hides unserved energy. Only ``measured_supply`` shows it."""
+    differently in the same situation. This hides unserved energy. Only ``measured_supply`` shows it."""
     full = np.einsum("twz,qz->twq", trade, HU) + mkt.shock(UQ)
     plan = _plans(full + (mkt.others[:, None] - mkt.utility[:, None] * X)[:, :, None], WQ, mkt.sizes, COSTS,
                   RESERVE, guard, SPARE * mkt.fleet)
@@ -275,7 +335,7 @@ def _moments(mean, square):
 
 @njit(parallel=True, cache=True)
 def _crowd(who, wear, lam, mu, c, load, shape, kw, cap, ev, frozen, sun_fit, fit, phi, end, rounds, damp, tol,
-           pts, sol, Pz, pw, pwx, pz, M, wi, wf, zi, zf, xs, lamp, mup, Mp, noise, bucket, nb, threads, seed):
+           pts, sol, Pz, pw, pwx, pz, M, wi, wf, belief, xs, lamp, mup, Mp, noise, bucket, nb, threads, seed):
     """Best responses of the prosumers ``who``. Changes fit, phi and end in place. Returns the energy that
     batteries and cars take at the points (one row per prosumer), and on the path: bill, energy sold
     and wear per day, the fit on this path, and the total trade per bucket.
@@ -369,7 +429,7 @@ def _crowd(who, wear, lam, mu, c, load, shape, kw, cap, ev, frozen, sun_fit, fit
         g, w = netp, np.zeros(D)
         if able:
             more2, w = play(0, lamp, mup, netp, refp, late, c, wear, cap[i], rate, ev[i],
-                            EV_MAX, after, wi, wf, zi, zf)
+                            EV_MAX, after, wi, wf, belief)
             g = netp + more2
         if not frozen[i]:                                   # the bill uses the fit of this very path
             a, b = 0.0, 0.0
@@ -397,8 +457,9 @@ def _crowd(who, wear, lam, mu, c, load, shape, kw, cap, ev, frozen, sun_fit, fit
 
 
 def crowd(mkt, p, pol=BASE, mem=None, rounds=12, damp=0.4, who=None, frozen=None, bucket=None, nb=1,
-          path=True, tol=1e-4, noise=NOISE):
-    """Best responses of many prosumers to one tariff, without its discount m.
+          path=True, tol=1e-4, noise=NOISE, told=False):
+    """Best responses of many prosumers to one tariff, without its discount m. They see the posted prices, not the
+    shortage signal. told: for comparison, prosumers that see the signal too.
     dict: use [len(who), T, X, U], and with ``path`` bill, sold, wear, cost, seen [len(who)] per day and
     trade [nb, D, T], added up over the prosumers of each bucket."""
     who = np.arange(p.n) if who is None else np.asarray(who, np.int64)
@@ -407,11 +468,13 @@ def crowd(mkt, p, pol=BASE, mem=None, rounds=12, damp=0.4, who=None, frozen=None
     xs, us = (mkt.xs, mkt.us) if path else (np.zeros(0), np.zeros((0, T)))
     wi, wf = locate(xs, X)
     zi, zf = locate(us, U)
+    posted = on_path(lam, wi, wf, zi, zf)
+    belief = hats(us, U).reshape(*us.shape, U.size) if told else believed(lam, wi, wf, posted)
     use, bill, sold, wear, seen, trade = _crowd(
         who, mkt.wear, lam, mu, pol.c, p.load, p.shape, p.kw, p.cap, p.ev.astype(float),
         np.zeros(p.n, bool) if frozen is None else frozen,
         {"owners": p.kw > 0, "nothing": np.ones(p.n, bool), "size": np.zeros(p.n, bool)}[mkt.panels], mem.fit, mem.phi, mem.end, rounds, damp, tol,
-        X, SOL, PZ, PW, PWX, PU, _moments(*EX), wi, wf, zi, zf, xs, on_path(lam, wi, wf, zi, zf),
+        X, SOL, PZ, PW, PWX, PU, _moments(*EX), wi, wf, belief, xs, posted,
         on_path(mu, wi, wf, zi, zf), _moments(xs.mean(), (xs ** 2).mean()) if path else np.eye(2),
         noise, np.zeros(who.size, np.int64) if bucket is None else np.asarray(bucket, np.int64), nb,
         numba.config.NUMBA_NUM_THREADS, 1000 * mkt.seed)

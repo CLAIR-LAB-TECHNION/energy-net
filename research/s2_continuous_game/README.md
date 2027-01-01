@@ -12,6 +12,7 @@ The exact decision problems are in [FORMULATION.md](FORMULATION.md), all assumpt
 |---|---|
 | Time | steps of half an hour |
 | Continuous | battery use, car charging, prices, weather, shortage, energy levels |
+| Who sees what | Everybody: time, weather, prices. Only the ISO: the shortage and all meters. Future weather and shortages are known only by their distribution (decided on 1 January 2027, prosumers saw the shortage before) |
 | Prices react to | stage 1: time, weather, shortage. Stage 2: also recent total demand and forecasts, with the full method of Oracles & Followers: one prosumer network learns to respond to any tariff, and is checked against stage 1. Then the ISO learns against this network |
 | Panels | The ISO knows the weather. It never sees real production, and estimates the panels from the meter and the weather. Real production varies randomly, and only the prosumer sees it |
 | Data | synthetic for now, a London data set follows |
@@ -28,6 +29,7 @@ The exact decision problems are in [FORMULATION.md](FORMULATION.md), all assumpt
 
 | Part | Method | Error |
 |---|---|---|
+| What prices tell about the shortage | exact calculation from all prices posted so far (`game.believed`). Where several shortages fit a price, each counts with its probability | planning assumes that the next price will show the shortage. Cost against prosumers that see it: below 0.0001 per day for three designed tariffs, where the price shows the shortage exactly in 92% of the steps. 0.08 for marginal cost prices (43% of the steps), which nobody chose |
 | Best response of a prosumer | value function at 21 battery levels, 5 weathers, 6 shortage values, interpolated in between. Decisions are continuous and computed at the real state of every step | `check_solver.py` compares it with a bound that knows the whole future. The pilot job writes the numbers for the present game |
 | Unserved energy | simulation of many years | about 100 shortages in 100 years |
 | Lowest possible cost | linear program with known future, 120 days | none, a true lower bound for these days |
@@ -81,6 +83,7 @@ Only tests and tiny trials run on the PC. Everything else is a job for the clust
 ```
 python -m pytest research/s2_continuous_game                              # tests
 python -m research.s2_continuous_game.check_solver                        # error of the best responses
+python -m research.s2_continuous_game.check_solver --prices               # cost of seeing only prices, not the shortage
 sbatch research/s2_continuous_game/slurm/pilot.sbatch                     # first: tests and 100 prosumers, 20 to 40 minutes
 sbatch research/s2_continuous_game/slurm/fixed_1000.sbatch                # experiment 1
 sbatch research/s2_continuous_game/slurm/marginal.sbatch                  # experiment 1, marginal cost prices for everybody

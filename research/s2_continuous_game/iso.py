@@ -91,7 +91,7 @@ def same_level(lam):
 
 def track(mkt, p, c, target, rounds=30, step=0.7, start=None, who=None, mem=None, level=False):
     """Prices under which the prosumers ``who`` together use the energy ``target`` [T, X, U] on average in
-    every public state: where they use more, the price rises. One unit of price moves a prosumer by about
+    every situation: where they use more, the price rises. One unit of price moves a prosumer by about
     1/c, so the step is scaled with the number of prosumers over c. level: see ``same_level``."""
     who = np.flatnonzero((p.cap > 0) | (p.ev > 0)) if who is None else who
     pull = who.size / c
