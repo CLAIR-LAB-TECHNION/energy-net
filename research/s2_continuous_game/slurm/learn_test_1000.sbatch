@@ -4,7 +4,7 @@
 # Task k needs the finished training of task k. Submit both together, from the energy-net repo root:
 #   id=$(sbatch --parsable research/s2_continuous_game/slurm/learn.sbatch)
 #   sbatch --dependency=aftercorr:$id --kill-on-invalid-dep=yes research/s2_continuous_game/slurm/learn_test_1000.sbatch
-# Results: research/s2_continuous_game/results/ppo/groups_1000_*.jsonl. Finished groups are kept.
+# Results: research/s2_continuous_game/results/ppo_2/groups_1000_*.jsonl. Finished groups are kept.
 # Table: python -m research.s2_continuous_game.learn --table
 #SBATCH --job-name=s2-learn-test
 #SBATCH --output=logs/%x_%A_%a.out

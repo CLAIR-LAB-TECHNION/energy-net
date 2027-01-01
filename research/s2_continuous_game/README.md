@@ -22,7 +22,7 @@ The exact decision problems are in [FORMULATION.md](FORMULATION.md), all assumpt
 | Battery wear | 0.06 per kWh charged and per kWh discharged, one test with 0.15 |
 | Size | design with 1,000 prosumers, final check with 10,000. RL trains with groups of 60, because every episode needs new best responses, and is then tested on new groups of 1,000 (agreed on 30 December 2026) |
 
-**Open, both versions are computed:** may the ISO take a joining fee?
+**Fee and participation, decided on 1 January 2027:** the ISO takes the most profitable flat amount. How many prosumers take part is a measure of how worthwhile the new tariff is for them. It is reported, and is not a condition. In the runs with 1,000 prosumers, 69% took part. 81% own a battery, and in the market that we checked nobody without a battery gains enough to pay the fee of about 1.50 per day, so this is about 85% of the battery owners. (An earlier rule asked for 80% of all prosumers. It was never used in a result.)
 
 ## What is computed how
 
@@ -66,6 +66,14 @@ The exact decision problems are in [FORMULATION.md](FORMULATION.md), all assumpt
 
 If PPO brings nothing here, this is a result too: then stage 1 does not need RL, and RL has to show its value in stage 2.
 
+**Result of the first run (31 December 2026):** PPO ended below the fixed tariff for all five seeds (ISO +0.61 against +0.88 on groups of 1,000, `results/learn.md`). Expectations 1 to 3 were not met.
+
+**Second run, expected on 1 January 2027 before the run.** The changes are listed at the top of `learn.py`: less noise by a fixed schedule, three times as many episodes, the fee follows from the prices, and the ISO sees estimated panels.
+1. The learned tariff is not worse than the fixed tariff: the difference in the ISO's profit on groups of 1,000 is above -0.05.
+2. It is also not clearly better: below +0.05. A new design for each group brought nothing either, so there is little to learn in this market.
+3. At least 65% of the prosumers take part with each of the three tariffs.
+If the difference stays below -0.05, noise was not the reason, and we look at the learning method itself.
+
 ## Run
 
 Only tests and tiny trials run on the PC. Everything else is a job for the cluster. **[CLUSTER.md](CLUSTER.md) has the full instructions for a Claude Code session on the cluster.**
@@ -75,8 +83,9 @@ python -m pytest research/s2_continuous_game                              # test
 python -m research.s2_continuous_game.check_solver                        # error of the best responses
 sbatch research/s2_continuous_game/slurm/pilot.sbatch                     # first: tests and 100 prosumers, 20 to 40 minutes
 sbatch research/s2_continuous_game/slurm/fixed_1000.sbatch                # experiment 1
+sbatch research/s2_continuous_game/slurm/marginal.sbatch                  # experiment 1, marginal cost prices for everybody
 sbatch research/s2_continuous_game/slurm/changes_1000.sbatch              # experiment 2
-sbatch research/s2_continuous_game/slurm/learn.sbatch                     # experiment 3, training with groups of 60
+sbatch research/s2_continuous_game/slurm/learn.sbatch                     # experiment 3, second run, training with groups of 60
 sbatch research/s2_continuous_game/slurm/learn_test_1000.sbatch           # experiment 3, final test with 1,000, after learn
 sbatch research/s2_continuous_game/slurm/fixed_10000.sbatch               # final check, after experiment 1
 python -m research.s2_continuous_game.run --table                         # tables

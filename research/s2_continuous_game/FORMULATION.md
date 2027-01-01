@@ -4,7 +4,7 @@ Everything here describes what the code does today, not what is planned. Money h
 
 ## 1. The whole game: a partially observable stochastic game
 
-$$\mathcal G=\langle\mathcal I,\ \mathcal S,\ \{\mathcal A_i\},\ P,\ \{r_i\},\ \{\Omega_i\},\ O,\ \gamma\rangle ,\qquad \gamma=1 .$$
+$$\mathcal G=\langle\mathcal I,\ \mathcal S,\ \{\mathcal A_i\},\ P,\ \{r_i\},\ \{\Omega_i\},\ \{O_i\},\ \gamma\rangle ,\qquad \gamma=1 .$$
 
 It is not a Dec-POMDP, because the agents do not share one reward. The simulator plays this game. **It is not solved with MARL.** Sections 2 and 3 say which problems are solved, and how.
 
@@ -80,17 +80,19 @@ $$\mathcal M_i=\langle\mathcal S_i,\mathcal A_i,P_i,r_i,\gamma\rangle,\qquad \ga
 
 `learn.py` trains PPO on a POMDP with a single step, which is a contextual bandit:
 $$\langle\mathcal S,\mathcal A,P,r,\Omega,O,\gamma\rangle,\qquad\gamma=1,\qquad\text{horizon }1 .$$
-- **State:** the population $\theta=(\theta_1,\dots,\theta_N)$, drawn anew for each episode ($N=60$, up to 40% with cars, batteries times 0.5 to 2).
-- **Observation** (4 numbers): consumption per prosumer, panels per prosumer, share of new prosumers, extra consumption per prosumer from cars. The panels are the true sizes, as if the ISO had estimated them without error.
-- **Action** in $[-3,3]^{26}$: change of a given tariff. 1 number scales its price differences, 16 are waves over the day (8 of them grow with the weather), 6 change how prices follow the shortage, 1 changes $\log c$ (never below $c=0.05$), 1 changes $m$, 1 changes the gap. **Only in stage 1.** In stage 2 a network sets both prices in every half hour.
+- **State:** the population $\theta=(\theta_1,\dots,\theta_N)$, drawn at random for each episode from 128 populations that are drawn once ($N=60$, up to 40% with a constrained appliance, batteries times 0.5 to 2). Each comes with its own year of weather and shortages.
+- **Observation** (4 numbers), from the fit of the meter readings on the base tariff: consumption per prosumer, estimated panels per prosumer, share of new prosumers, growth of the consumption per prosumer.
+- **Action** in $[-3,3]^{25}$: change of a given tariff. 1 number scales its price differences, 16 are waves over the day (8 of them grow with the weather), 6 change how prices follow the shortage, 1 changes $\log c$ (never below $c=0.05$), 1 changes the gap. The flat amount $m$ is not learned: the ISO takes the most profitable one for these prices (`iso.fee`). **Only in stage 1.** In stage 2 a network sets both prices in every time interval.
 - **Transition:** none. All prosumers compute their best response (Section 2), and the episode ends.
-- **Reward, one number:** $\frac1N\big(\text{ISO profit per day}-\text{ISO profit per day if everybody is on the base tariff}\big)$. The profit is one sum over all prosumers. Dividing by $N$ makes markets of different size comparable. Bills are averages over 365 random days, supply over the same 5 years in every episode. Before the reward is computed, the generation plan is made cautious enough to meet the limit. The cost of this plan is part of the profit.
+- **Reward, one number:** $\frac1N\big(\text{ISO profit per day}-\text{ISO profit per day with the fixed tariff}\big)$, for the same population, weather and shortages. The second part does not depend on the action. It changes no best policy and only removes noise. Bills are averages over 365 random days, supply over the same 5 years in every episode. Before the reward is computed, the generation plan is made cautious enough to meet the limit. The cost of this plan is part of the profit.
 
 **Final test.** The trained policy is used unchanged on new groups of $N=1000$ prosumers, in a market of that size. This is possible because observation and reward are counted per prosumer.
 
-**There is no reward vector in the code.** Prosumer savings and unserved energy are only reported.
+**There is no reward vector in the code.** Prosumer savings, the share that takes part and unserved energy are only reported.
 
-**Relation to Gerstgrasser and Parkes (2023).** Their leader's POMDP has one step for each question of the followers, and then the steps of the game. Ours puts all answers into one action, because the 26 numbers fix the price in every situation.
+**First run (30 and 31 December 2026).** It had 26 numbers ($m$ was learned), a new population in every episode, the true sizes of the panels, and the profit above the base tariff as reward.
+
+**Relation to Gerstgrasser and Parkes (2023).** Their leader's POMDP has one step for each question of the followers, and then the steps of the game. Ours puts all answers into one action, because the 25 numbers fix the price in every situation. So a response never depends on prices that the ISO has not chosen yet, and the failure that they describe cannot occur. Stage 2 needs their method.
 
 ## 4. What our present tariff comes from
 

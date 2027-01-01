@@ -28,10 +28,10 @@ from research.s2_continuous_game.prosumers import T
 OUT = Path(__file__).parent / "results"
 
 
-def marginal(mkt, short, know, long, p, rounds=15, wide=0.03):
+def marginal(mkt, short, know, long, p, rounds=15, wide=0.03, everybody=False):
     """Price = marginal cost of supply at the load that this price causes, with the same quadratic penalty. The
     jumps between 0, the cost of reserves and of unserved energy are smoothed over +-3% of the peak. Loads are
-    averaged over the rounds."""
+    averaged over the rounds. everybody: all prosumers have to take part, without a fee."""
     ref = iso.base(mkt, p, know)
     use, mem = ref["use"].sum(0), memory(p)
     for k in range(rounds):
@@ -42,8 +42,10 @@ def marginal(mkt, short, know, long, p, rounds=15, wide=0.03):
         lam = RESERVE * above(0.0) + (VOLL - RESERVE) * above(SPARE * mkt.fleet)
         new = crowd(mkt, p, Policy(lam, lam - GAP_MIN, C0), mem, rounds=1, damp=0.3, path=False)["use"].sum(0)
         use = use + (new - use) * 2 / (k + 3)
-    pol = Policy(lam, lam - GAP_MIN, C0)
+    pol = Policy(lam, lam - GAP_MIN, C0, forced=everybody)
     ans = crowd(know, p, pol, mem)
+    if everybody:
+        return iso.secure(mkt, long, p, pol, mem, ref, np.ones(p.n, bool))
     pol, join, _ = iso.fee(mkt, p, pol, ref, ans)
     return iso.secure(mkt, long, p, pol, mem, ref, join)
 
@@ -62,6 +64,7 @@ METHODS = {                             # every tariff has the quadratic penalty
     "ISO knows the batteries": ours(),
     "ISO knows the size of panels": ours(),
     "battery wear 0.15": ours(),
+    "price = marginal cost, everybody": lambda *a: marginal(*a, everybody=True),
 }
 
 

@@ -83,8 +83,8 @@ sbatch --array=0-14%5 $S/changes_1000.sbatch        # at most 5 tasks at once, t
 | `fixed_1000` | experiment 1, all tariffs, 1,000 prosumers | 5 | 3 to 5 hours | `fixed_1000_*.jsonl`: 5 files, 11 lines each |
 | `fixed_10000` | experiment 1, final check | 3 | 4 to 8 hours | `fixed_10000_*.jsonl`: 3 files, 3 lines each |
 | `changes_1000` | experiment 2, sudden changes | 15 | 5 to 12 hours | `changes_1000_*.jsonl`: 5 files, 2 lines each. `far_1000_*.jsonl`: 5 files, 9 lines each |
-| `learn` | experiment 3, PPO with groups of 60 | 5 | 6 to 12 hours | `ppo/seed*_final.zip`: 5 files. `ppo/groups_60_*.jsonl`: 5 files, 20 lines each |
-| `learn_test_1000` | experiment 3, the trained policies on groups of 1,000 | 5 | 3 to 6 hours | `ppo/groups_1000_*.jsonl`: 5 files, 5 lines each |
+| `learn` | experiment 3, second run, PPO with groups of 60 | 5 | 12 to 18 hours | `ppo_2/seed*_final.zip`: 5 files. `ppo_2/groups_60_*.jsonl`: 5 files, 20 lines each |
+| `learn_test_1000` | experiment 3, the trained policies on groups of 1,000 | 5 | 3 to 6 hours | `ppo_2/groups_1000_*.jsonl`: 5 files, 5 lines each |
 
 Together about 4,100 to 8,800 core hours. All estimates come from small runs on a PC, so compare them with the first finished lines. Every line in a log of `fixed`, and every line about a group, contains its seconds.
 
@@ -98,17 +98,17 @@ Together about 4,100 to 8,800 core hours. All estimates come from small runs on 
 |---|---|
 | `missing: numba, scipy or clarabel` | environment, Step 1 |
 | `OUT_OF_MEMORY` in `sacct` | submit only this task again with twice the memory, for example `sbatch --array=3 --mem=96G SCRIPT` |
-| `TIMEOUT`, `NODE_FAIL` or `PREEMPTED` | submit only this task again, `sbatch --array=3 SCRIPT`. Finished cases are skipped. A stopped PPO training and a stopped year of changes start again from the beginning. After two failures of the same task, **STOP** |
+| `TIMEOUT`, `NODE_FAIL` or `PREEMPTED` | submit only this task again, `sbatch --array=3 SCRIPT`. Finished cases are skipped. A stopped PPO training continues from its last checkpoint. A stopped year of changes starts again from the beginning. After two failures of the same task, **STOP** |
 | `DependencyNeverSatisfied`, or `learn_test_1000` was cancelled | first repair the job it waits for, then submit the waiting tasks again |
 | a Python error, a failed test, or `NaN` | **STOP**. Report the last 30 lines of the `.err` and `.out` files |
 
 ## Step 5: tables and report
 
 ```bash
-wc -l research/s2_continuous_game/results/*.jsonl research/s2_continuous_game/results/ppo/groups_*.jsonl
+wc -l research/s2_continuous_game/results/*.jsonl research/s2_continuous_game/results/ppo_2/groups_*.jsonl
 python -m research.s2_continuous_game.run --table           # results/fixed.md
 python -m research.s2_continuous_game.changes --table       # results/changes.md
-python -m research.s2_continuous_game.learn --table         # results/learn.md
+python -m research.s2_continuous_game.learn --table         # results/learn_2.md
 tar czf "$HOME/s2_results.tgz" research/s2_continuous_game/results logs/s2-*
 ```
 

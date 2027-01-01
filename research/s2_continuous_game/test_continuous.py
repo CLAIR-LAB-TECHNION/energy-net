@@ -172,3 +172,17 @@ def test_prices_with_the_same_level_on_every_day():
     lam = iso.same_level(prices(3))
     day = (lam @ PU).mean(0)
     assert day == pytest.approx(np.full(X.size, day[0])) and PW @ day == pytest.approx(PW @ (prices(3) @ PU).mean(0))
+
+
+def test_cheap_training_episodes_agree_with_the_full_search(small):
+    """PPO (learn.py) starts each search from the answers to the fixed tariff. Three rounds have to be enough."""
+    pytest.importorskip("gymnasium")
+    from research.s2_continuous_game import learn
+    mkt, p = small
+    base = Policy(prices(1), prices(1) - GAP_MIN, 0.2)
+    ground = learn.Leader(0, mkt, base, p.n, days=60, years=1)
+    home = ground.prepare(p, 3)
+    pol = learn.tariff(base, 0.1 * np.random.default_rng(0).standard_normal(learn.SIZE))
+    cheap, full = ground.quick(home, pol), ground.quick(dict(home, mem=memory(p)), pol, rounds=12)
+    assert cheap[0] == pytest.approx(full[0], abs=0.03) and learn.SIZE == 25
+    assert home["facts"].shape == (4,) and np.abs(home["facts"]).max() < 10

@@ -229,6 +229,56 @@ $$\text{recompute if}\quad\text{cert}(\pi_k,\theta)>\text{cert}(\pi_k,\theta_k)+
 - It says nothing about the time between two checks.
 - The number $D$ exists if prices, penalties and the size of a prosumer are bounded, but the worst case is large: a kWh that is not served costs 25.6 . We measure how much one change moves the certificate in practice.
 
+### Why an old tariff often stays good
+
+**New, written on 30 December 2026. Nobody else has checked this proof yet.** In experiment 2, never computing a new tariff was as good as a new one every month. This section explains when that has to happen.
+
+**In words.** A change of the population moves the ISO's profit. This alone is no reason for a new tariff. A new tariff helps only if the change moves the profit of the new tariff *more* than the profit of the old one.
+
+**Example.** The old tariff earns 0.76 per prosumer and day. Then many prosumers buy cars. The old tariff now earns 1.02, which is 0.26 more. A tariff designed for the cars would have gained 0.28 from the same change. So the old tariff loses at most $0.28-0.26=0.02$, although profits moved by 0.26.
+
+**Definition.** Let $\theta_0$ be the old population and $\theta_1$ the new one. For a policy $\pi$ let
+$$\text{shift}(\pi)=V(\pi,\theta_1)-V(\pi,\theta_0)$$
+be how much the change of the population moves its profit (money per day).
+
+**Theorem 7.** Let $\pi_0$ earn at most $\varepsilon$ less than every allowed policy for $\theta_0$. Let $\pi_1$ be any policy that is allowed for both populations. Then
+$$V(\pi_1,\theta_1)-V(\pi_0,\theta_1)\ \le\ \text{shift}(\pi_1)-\text{shift}(\pi_0)+\varepsilon .$$
+
+**Proof.**
+1. By the definition, $V(\pi_1,\theta_1)=V(\pi_1,\theta_0)+\text{shift}(\pi_1)$ and $V(\pi_0,\theta_1)=V(\pi_0,\theta_0)+\text{shift}(\pi_0)$.
+2. Subtract the second equation from the first. The left side is what the old policy loses. The right side is $\big[V(\pi_1,\theta_0)-V(\pi_0,\theta_0)\big]+\text{shift}(\pi_1)-\text{shift}(\pi_0)$.
+3. The bracket compares both policies on the *old* population. There, $\pi_0$ is at most $\varepsilon$ worse than any allowed policy, so the bracket is at most $\varepsilon$. $\blacksquare$
+
+**What follows for our three kinds of change**
+- **Moving.** A prosumer is replaced by a similar one. The averages of a large population stay almost the same, so the shift of every policy is close to zero.
+- **Cars and panels.** They change what the ISO earns, but experiment 2 suggests that they change it by almost the same amount for the old and the new tariff.
+- **Larger batteries.** The same prices now move more energy. How much this helps or harms depends on the prices, so the shifts differ, and a new tariff can pay.
+
+**Small changes cost very little.** Describe a policy by a list of numbers $x$, and let $x_0$ be the old one. Assume:
+- The profit is smooth in $x$. For $\theta_0$ it is highest at $x_0$, and $x_0$ does not lie at the edge of the allowed set.
+- For $\theta_1$ the profit bends down in every direction at a rate of at least $\kappa>0$: for every $x$ it is at most (value at $x_0$) + (slope at $x_0$)$\cdot(x-x_0)-\frac\kappa2\lVert x-x_0\rVert^2$.
+- The change of the population changes the slope of the profit at $x_0$ by at most $s\,h$, where $s$ is the share of prosumers that changed, and $h$ is the change of the slope if all of them changed.
+
+**Corollary 2.** Then the old policy loses at most $s^2h^2/(2\kappa)$. With half as many changes, the bound is a quarter as large.
+
+**Example.** If a change of all prosumers could cost 0.40, a change of 10% of them costs at most $0.1^2\cdot0.40=0.004$.
+
+**Proof.**
+1. For $\theta_0$, the profit is highest at $x_0$ inside the allowed set, so its slope there is zero.
+2. So for $\theta_1$, the length of the slope at $x_0$ is at most $sh$.
+3. Let $d=\lVert x-x_0\rVert$. By the second assumption, any other policy earns at most $s\,h\,d-\frac\kappa2d^2$ more than $x_0$ on $\theta_1$.
+4. This expression is largest at $d=sh/\kappa$. Its value there is $s^2h^2/(2\kappa)$. $\blacksquare$
+
+**What it does not say.**
+- Theorem 7 needs the new policy to compute the bound. So it explains why the old one is still good, but it is not a test that the ISO can run in advance.
+- We have not proved the assumptions of Corollary 2 for our game. Prosumers that leave or join make the profit jump, and our design is not exactly the best tariff.
+- Batteries in experiment 2 do not follow the square law: 1.5 times as large costs 0.30, 0.5 times as large costs nothing, and 2 times as large costs 0.57 and not four times 0.30. These are large changes, where the corollary promises nothing.
+- The argument is a standard one from sensitivity analysis. Only the application is ours.
+
+**A small check** (one market, expected values, ISO profit per prosumer and day). 30% of 30 prosumers buy a car: the old tariff earns 0.884 before and 1.307 after, the new one 0.851 and 1.379. The old tariff loses 0.072, and the bound is 0.105. Batteries of 60 prosumers twice as large: 1.108 and 1.074 for the old tariff, 0.821 and 1.080 for the new one. It loses 0.006, and the bound is 0.294.
+
+**What it means for protection.** Theorem 1 holds as long as the ISO keeps its policy. As long as an old policy is good enough, there is no switch, and the problem of old baselines does not appear.
+
 ### Set aside: a rule for the best moment to train
 
 **We do not use this result.** It is correct, but it does not choose $\tau$. It needs the true loss of profit at every moment, which the ISO cannot see. It also needs losses that add up over prosumers, which our game does not guarantee. With monthly checks the loss can jump far above $M$ between two checks, and then the factor 2 is lost. We keep it here because the plan promised to try it.
@@ -292,7 +342,7 @@ Then the theorem applies to the changing game: the ISO's problem is a POMDP, wit
 | Result | Earlier work | What we add |
 |---|---|---|
 | Theorems 1 and 2 | Individual rationality through an outside option, standard in economics | Nothing new. We use it to make every policy safe, also while it learns |
-| Theorem 3 | The ceiling is known: [Labbé, Marcotte and Savard (1998)](https://arxiv.org/html/cs.GT/0409054) use the same bound for road tolls (we read it in Roch, Savard and Marcotte). [Hesamzadeh et al. (2026)](https://arxiv.org/pdf/2611.27571) write a heat supplier's profit in the same way | The split into savings and waste as a measure of the distance from the best policy, and the version from the meter alone (Lemma 1) |
+| Theorem 3 | The ceiling is known: [Labbé, Marcotte and Savard (1998)](https://arxiv.org/html/cs.GT/0409054) use the same bound for road tolls (we read it in Roch, Savard and Marcotte). [Hesamzadeh et al. (2026)](https://arxiv.org/pdf/2611.27571) use a two-part tariff for heating networks with a fee tied to an outside alternative, and keep every building at least at this alternative | The split into savings and waste as a measure of the distance from the best policy, and the version from the meter alone (Lemma 1) |
 | Theorem 4 | One number per day: [Ellman and Xiao](https://arxiv.org/abs/1909.12349) | Many steps per day, a battery, and the condition on buying and selling prices, which we did not find elsewhere |
 | Theorem 5 | Follows directly from the rule | The bound on the distance as the trigger, and the cost of using an estimate (c). We found no such rule for pricing games |
 | Theorem 6 (set aside) | The rule for [acknowledging packets](https://arxiv.org/abs/2604.13428) of Dooly, Goldman and Scott, a form of "rent or buy" | Only the application |

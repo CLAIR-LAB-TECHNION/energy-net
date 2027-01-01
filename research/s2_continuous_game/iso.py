@@ -187,6 +187,7 @@ def judge(know, test, p, pol, ref, frozen=None, stay=None, forecast=None):
     only = (p.kw == 0) & (p.cap > 0)
     return dict(profit=(bill.sum() - s["cost"] - r["bill"].sum() + now["cost"]) / n, saving=float(save.mean()),
                 grid=(now["cost"] + r["wear"].sum() - s["cost"] - wear.sum()) / n, joined=float(join.mean()),
+                joined_battery=float(join[p.cap > 0].mean()) if (p.cap > 0).any() else 0.0,
                 worse=float((save < -0.02).mean()), eue=s["eue"] / demand(mkt, p), eue_base=now["eue"] / demand(mkt, p),
                 hours=s["hours"], hours_base=now["hours"],
                 imitation=float(np.abs(b["seen"][join, 1]).mean()) if join.any() else 0.0,
